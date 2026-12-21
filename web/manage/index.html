@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Games & settings · Tailremote Game Stream</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/manage/manage.css">
+</head>
+<body>
+<header class="top">
+  <img src="/icon.svg" alt="" width="44" height="44">
+  <div>
+    <h1>Games &amp; settings</h1>
+    <p class="sub" id="hostLine">Tailremote Game Stream</p>
+  </div>
+</header>
+<nav class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="games" aria-selected="true">Games</button>
+  <button type="button" role="tab" data-tab="controllers">Controllers</button>
+  <button type="button" role="tab" data-tab="connect">Connect</button>
+  <button type="button" role="tab" data-tab="stream">Stream quality</button>
+  <button type="button" role="tab" data-tab="general">General</button>
+</nav>
+<main>
+  <section id="tab-games" class="tab">
+    <div class="sectionHead">
+      <div>
+        <h2>Games</h2>
+        <p class="sub">These show up as tiles on every device you play from. Desktop is always first.</p>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary" id="addGame">Add a game</button>
+      </div>
+    </div>
+    <ul id="gameList" class="games"></ul>
+    <p id="noGames" class="empty" hidden>No games yet. Click <b>Add a game</b> to pick from the games installed on this PC.</p>
+    <p id="gameWarnings" class="warn" hidden></p>
+  </section>
+
+  <section id="tab-controllers" class="tab" hidden>
+    <h2>Controllers</h2>
+    <p class="sub">Controllers on the device you play from show up here as Xbox controllers. This needs the free ViGEmBus driver on this PC.</p>
+    <div class="card" id="vigemCard">
+      <div class="status" id="vigemStatus">Checking…</div>
+      <button type="button" class="primary" id="vigemInstall" hidden>Install controller driver</button>
+      <p class="sub" id="vigemHint" hidden>Windows will ask for permission. Click <b>Yes</b>, then follow the installer. This page updates when it's done.</p>
+    </div>
+  </section>
+
+  <section id="tab-connect" class="tab" hidden>
+    <h2>Connect from your devices</h2>
+    <div class="card">
+      <h3>Anywhere (Tailscale)</h3>
+      <p class="sub">Works at home and away. The other device must be signed in to the same Tailscale account.</p>
+      <div class="addr" id="tsAddr">Not available: install Tailscale on this PC and sign in.</div>
+    </div>
+    <div class="card">
+      <div class="rowHead">
+        <h3>At home (LAN)</h3>
+        <label class="switch"><input type="checkbox" id="lanOn"><span>On</span></label>
+      </div>
+      <p class="sub">For devices on the same network without Tailscale. Open the link on the other device; it contains the passcode.</p>
+      <ul id="lanAddrs" class="addrs"></ul>
+      <div class="inline">
+        <label>Port <input type="number" id="lanPort" min="1024" max="65535"></label>
+        <button type="button" id="lanPortSave">Save port</button>
+        <button type="button" id="lanNewCode">New passcode</button>
+      </div>
+      <p class="sub">The QR code for phones is in the main Tailremote Game Stream window (click the tray icon).</p>
+    </div>
+  </section>
+
+  <section id="tab-stream" class="tab" hidden>
+    <h2>Stream quality</h2>
+    <p class="sub">Starting settings for devices that haven't changed them. Each device can still change them in its stream panel. <b>Auto</b> is right for most people.</p>
+    <div class="card form">
+      <label>Video format
+        <select id="dCodec">
+          <option value="auto">Auto (best this PC and the device support)</option>
+          <option value="AV1">AV1 (sharpest per Mbps, newest GPUs)</option>
+          <option value="H265">HEVC / H.265</option>
+          <option value="H264">H.264 (works everywhere)</option>
+        </select>
+      </label>
+      <label>Picture size
+        <select id="dResolution">
+          <option value="auto">Auto (fit the device's screen)</option>
+          <option value="screen">Match the device's screen exactly</option>
+          <option value="720p">720p</option>
+          <option value="1080p">1080p</option>
+          <option value="1440p">1440p</option>
+          <option value="2160p">4K</option>
+          <option value="native">This PC's full resolution</option>
+        </select>
+      </label>
+      <label>Frame rate
+        <select id="dFps">
+          <option value="auto">Auto (as smooth as both screens allow)</option>
+          <option value="30">30 fps</option>
+          <option value="60">60 fps</option>
+          <option value="90">90 fps</option>
+          <option value="120">120 fps</option>
+          <option value="144">144 fps</option>
+        </select>
+      </label>
+      <label>Quality (bitrate)
+        <select id="dBitrate">
+          <option value="auto">Auto (adjusts to the network)</option>
+          <option value="5">Low: 5 Mbps (weak Wi-Fi)</option>
+          <option value="10">10 Mbps</option>
+          <option value="20">20 Mbps</option>
+          <option value="30">30 Mbps</option>
+          <option value="50">High: 50 Mbps</option>
+          <option value="80">80 Mbps</option>
+          <option value="150">Maximum: 150 Mbps (wired network)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="dHdr"> HDR when the device and this PC's screen support it</label>
+      <label class="check"><input type="checkbox" id="dGame"> Game mode (lowest delay)</label>
+      <p class="saved" id="dSaved" hidden>Saved</p>
+    </div>
+  </section>
+
+  <section id="tab-general" class="tab" hidden>
+    <h2>General</h2>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="startWithWindows"> Start Tailremote Game Stream with Windows</label>
+    </div>
+    <div class="card">
+      <h3>Updates</h3>
+      <p id="updateLine" class="sub">Checking…</p>
+      <div class="inline">
+        <button type="button" id="updateCheck">Check for updates</button>
+        <button type="button" class="primary" id="updateInstall" hidden>Install update</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="addDialog">
+  <form method="dialog" class="dialog">
+    <div class="rowHead">
+      <h2>Add a game</h2>
+      <button value="cancel" class="ghost" aria-label="Close">✕</button>
+    </div>
+    <input type="search" id="addSearch" placeholder="Search games on this PC" autocomplete="off">
+    <ul id="installed" class="installed"><li class="sub">Looking for games…</li></ul>
+    <details id="otherProgram">
+      <summary>Another program</summary>
+      <p class="sub">In File Explorer, hold <b>Shift</b>, right-click the game's .exe and choose <b>Copy as path</b>, then paste it here.</p>
+      <div class="inline">
+        <input type="text" id="otherPath" placeholder="C:\Games\MyGame\Game.exe" spellcheck="false">
+        <button type="button" id="otherAdd">Add</button>
+      </div>
+      <p class="warn" id="otherError" hidden></p>
+    </details>
+  </form>
+</dialog>
+<div id="toast" class="toast" hidden></div>
+<script src="/manage/manage.js"></script>
+</body>
+</html>

@@ -20,6 +20,17 @@ ParseResult loadApps();
 std::wstring ensureAppsJson();
 // PNG icon (size x size) for an app: its image file, else the command's program icon. Empty if none.
 std::string appIconPng(const AppEntry& app, int size = 256);
+// Writes the list to apps.json (as the signed-in user, atomically).
+bool saveApps(const std::vector<AppEntry>& apps, std::string& err);
+// Games installed on this PC (Steam, Epic, GOG, Start menu), for the Games & settings page.
+std::vector<InstalledApp> findInstalledApps();
+// True if path names an existing file the signed-in user can see.
+bool userFileExists(const std::string& path);
+// Runs a command line in the signed-in user's session through the shell, so
+// Windows shows its UAC prompt if it needs administrator rights.
+bool runAsUserViaShell(const std::wstring& commandLine, std::string& err);
+// The signed-in user's temp folder (%LOCALAPPDATA%\Temp); empty if nobody is signed in.
+std::wstring userTempDir();
 
 struct RunningApp {
     std::string id;

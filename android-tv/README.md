@@ -1,20 +1,29 @@
-# Tailremote Game Stream for Google TV / Android TV
+# Tailremote Game Stream for Android (TV and phone)
 
-A small Android app that opens a TailRemote host full screen on a TV and
-forwards game controllers paired to the TV (Bluetooth or USB) to the host,
-where they appear as Xbox 360 controllers.
+A small Android app that opens a Tailremote Game Stream PC full screen and
+forwards game controllers (Bluetooth or USB) to the PC, where they appear as
+Xbox 360 controllers. The same APK works on Google TV / Android TV (D-pad
+layout) and on Android phones and tablets (touch layout, the phone's own
+screen resolution, follows rotation). Both find PCs on the home network.
+
+iPhone and iPad: there is no app (Apple only allows apps through the App
+Store); open the address in Safari or Chrome instead, and type it, since a
+browser cannot search the network.
 
 ## Install
 
-1. Download `TailremoteGameStream-tv.apk` from the
+1. Download `TailremoteGameStream-android.apk` from the
    [latest release](https://github.com/LotDog1984/Tailremote-Game-Stream/releases/latest) (direct link for the Downloader app:
-   `https://github.com/LotDog1984/Tailremote-Game-Stream/releases/download/latest/TailremoteGameStream-tv.apk`), or build it yourself:
+   `https://github.com/LotDog1984/Tailremote-Game-Stream/releases/download/latest/TailremoteGameStream-android.apk`), or build it yourself:
    `gradle -p android-tv assembleRelease` with JDK 17 and the Android SDK.
-2. On the TV: Settings → System → About → click **Android TV OS build** seven
+2. **On a phone:** open the direct link above in Chrome, tap the downloaded
+   file, and allow Chrome to install unknown apps when Android asks. Done;
+   skip the TV steps below.
+3. On the TV: Settings → System → About → click **Android TV OS build** seven
    times to enable Developer options, then turn on **USB debugging** /
    **Network debugging**.
-3. From a computer on the same network:
-   `adb connect <tv-ip>:5555` then `adb install TailremoteGameStream-tv.apk`.
+4. From a computer on the same network:
+   `adb connect <tv-ip>:5555` then `adb install TailremoteGameStream-android.apk`.
    (Alternatively, use a sideloading app such as "Send files to TV" or
    "Downloader".)
 
@@ -47,7 +56,7 @@ is needed.
   - LAN / VPN mode: the `http://<pc-ip>:7454/t/<code>` link shown in TailRemote
     on the PC. A PC found on the network without the code asks for the
     passcode once.
-- **Pick an app.** If apps are set up on the PC (`tailremote apps`), the app
+- **Pick an app.** If apps are set up on the PC (Games & settings on the PC), the app
   list opens: Desktop first, then your games. Move with the D-pad (or a
   controller's D-pad / stick), press OK (or A). When the game closes, you are
   back on the list.
@@ -65,3 +74,6 @@ is needed.
   hardware; HEVC depends on the device. Leave the codec on Automatic.
 - Controllers are read natively (the WebView's Gamepad API is not reliable),
   then passed to the page through `window.TailRemoteAndroid`.
+- On a phone, touch works as in the phone browser viewer, with the toolbar
+  for the keyboard and stream settings. A paired controller works as on the
+  TV.

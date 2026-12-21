@@ -62,8 +62,57 @@ static void testHelpers() {
     CHECK(!processNameMatches("mygame.exe", "game.exe"));
 }
 
+static void testInstalledParsers() {
+    const char* vdf = R"("libraryfolders"
+{
+	"0"
+	{
+		"path"		"C:\\Program Files (x86)\\Steam"
+		"apps" { "570" "123" }
+	}
+	"1"
+	{
+		"path"		"D:\\SteamLibrary"
+	}
+})";
+    auto libs = parseSteamLibraryFolders(vdf);
+    CHECK(libs.size() == 2 && libs[0] == "C:\\Program Files (x86)\\Steam" && libs[1] == "D:\\SteamLibrary");
+    const char* acf = R"("AppState"
+{
+	"appid"		"1245620"
+	"name"		"ELDEN RING"
+	"installdir"		"ELDEN RING"
+	"InstalledDepots" { "1245621" { "manifest" "1" } }
+})";
+    std::string id, name, dir;
+    CHECK(parseSteamAppManifest(acf, id, name, dir) && id == "1245620" && name == "ELDEN RING" && dir == "ELDEN RING");
+    CHECK(!parseSteamAppManifest(R"("AppState" { "name" "x" })", id, name, dir));
+    CHECK(isSteamTool("228980", "Steamworks Common Redistributables"));
+    CHECK(isSteamTool("1", "Proton 9.0"));
+    CHECK(!isSteamTool("1245620", "ELDEN RING"));
+    InstalledApp epic;
+    CHECK(parseEpicManifest(R"({"DisplayName":"Fortnite","InstallLocation":"C:/Epic/Fortnite","LaunchExecutable":"FortniteGame/Binaries/Win64/FortniteLauncher.exe","CatalogNamespace":"fn","CatalogItemId":"4fe7","AppName":"Fortnite","AppCategories":["public","games","applications"]})", epic));
+    CHECK(epic.cmd == "com.epicgames.launcher://apps/fn%3A4fe7%3AFortnite?action=launch&silent=true");
+    CHECK(epic.image == "C:\\Epic\\Fortnite\\FortniteGame\\Binaries\\Win64\\FortniteLauncher.exe");
+    CHECK(epic.installDir == "C:/Epic/Fortnite" && epic.source == "Epic");
+    CHECK(!parseEpicManifest(R"({"DisplayName":"DLC","InstallLocation":"C:/x","CatalogNamespace":"a","CatalogItemId":"b","AppName":"c","AppCategories":["addons"]})", epic));
+    CHECK(!parseEpicManifest(R"({"DisplayName":"X","InstallLocation":"C:/x","CatalogNamespace":"a","CatalogItemId":"b","AppName":"c","bIsIncompleteInstall":true})", epic));
+    CHECK(isUsefulShortcutName("Cyberpunk 2077"));
+    CHECK(!isUsefulShortcutName("Uninstall Cyberpunk 2077"));
+    CHECK(!isUsefulShortcutName("Game Website"));
+}
+
+static void testRoundTrip() {
+    auto r = parseApps(R"({"apps":[{"name":"A b","cmd":"steam://rungameid/1","installDir":"D:\\G\\A"},{"name":"N","cmd":"notepad.exe","detached":true}]})");
+    auto again = parseApps(appsToJson(r.apps));
+    CHECK(again.warnings.empty() && again.apps.size() == 2);
+    CHECK(again.apps[0].id == "a-b" && again.apps[0].installDir == "D:\\G\\A" && again.apps[1].detached);
+}
+
 int main() {
     testParse();
+    testInstalledParsers();
+    testRoundTrip();
     testTopLevelArrayAndErrors();
     testHelpers();
     std::printf("test_app_config: PASS (%d checks)\n", g_checks);

@@ -29,14 +29,15 @@ It is built on [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis O
 
 ### App launcher
 - **App list, like Apollo.** Desktop is always first, followed by your games. Pick a game and it starts on the PC and streams. When the game closes, you are back on the list.
-- **Launcher support:** programs, shortcuts and Steam or Epic links (`steam://rungameid/...`). For launcher-started games, `waitFor` follows the game's own process.
-- Edit the list with `tailremote apps`, and check it with `tailremote apps list`.
+- **Games & settings window:** on the PC, open **Tailremote Game Stream - Games & settings** from the Start menu (or the tray icon). **Add a game** lists your installed Steam, Epic, GOG and Start menu games with their covers; pick one and it is added. Rename, reorder or remove with one click. Steam and Epic games are followed through their install folder, so the stream ends when the game closes, with nothing to configure.
+- The same window installs the controller driver (ViGEmBus) in one click, shows the connection addresses with Copy buttons, sets the default stream quality for every viewer, turns start-with-Windows on or off, and installs updates.
 
 ### Clients
 - **Mac and Linux app** ([desktop-client/](desktop-client/README.md)): finds PCs on your network, remembers recent ones, and plays full screen with controllers, game mouse and keyboard capture. It updates itself from the releases.
 - **Any Chromium browser** on Windows, macOS or Linux. Nothing to install.
-- **Google TV / Android TV app** ([android-tv/](android-tv/README.md)):
+- **Android app for Google TV, Android TV, phones and tablets** ([android-tv/](android-tv/README.md)):
   - It finds PCs on your network.
+  - On a phone it uses the touch layout and the phone's own screen resolution.
   - Everything works with the remote's D-pad.
   - Back opens a menu during a stream, and so does Select + Start on a controller.
   - It reads controllers natively.
@@ -51,11 +52,11 @@ It is a standalone app: it installs and runs next to the original TailRemote wit
 ## Quick start
 
 1. **Download the Windows host** from the [latest release](https://github.com/LotDog1984/Tailremote-Game-Stream/releases/latest): `TailremoteGameStream-windows-x64-setup.exe` (installer) or the portable `.zip`. GitHub Actions builds a new release on every push to `main`. To build it yourself, see the [test guide](WINDOWS-GAMING-TEST-GUIDE.md#1-get-the-windows-build).
-2. **Install it on the gaming PC.** For controllers, also install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases).
-3. **Add your games** with `tailremote apps` (optional).
-4. **Connect.** At home, use the LAN / VPN link. Anywhere else, use the Tailscale HTTPS address (`https://<pc>.<tailnet>.ts.net:7453`). Open it in a browser or in the Google TV app.
+2. **Install it on the gaming PC.** When it finishes, the **Games & settings** window opens.
+3. **In Games & settings:** Controllers → **Install controller driver**, then Games → **Add a game** (optional).
+4. **Connect.** The Connect tab shows the addresses. At home, use the LAN / VPN link. Anywhere else, use the Tailscale HTTPS address (`https://<pc>.<tailnet>.ts.net:7453`). Open it in a browser, the Mac/Linux app, or the Android app.
 
-For Google TV, install `TailremoteGameStream-tv.apk` from the same release (see [android-tv/README.md](android-tv/README.md)).
+For Google TV, Android TV and Android phones, install `TailremoteGameStream-android.apk` from the same release (see [android-tv/README.md](android-tv/README.md)). iPhone and iPad use Safari or Chrome with the address (no app).
 
 ### Updates
 

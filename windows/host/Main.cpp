@@ -24,6 +24,7 @@
 
 namespace tv {
 int runPanel(HINSTANCE instance, std::wstring_view cmdLine, int show);
+int openManagePage();
 }
 namespace installer {
 int runInstaller(HINSTANCE instance, int show);
@@ -250,6 +251,7 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
         std::wstring updateLabel = trayUpdateLabel(lang, cachedUpdate);
         HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, 1, tv::i18n::tr(lang, tv::i18n::Key::TrayOpen).c_str());
+        AppendMenuW(menu, MF_STRING, 4, L"Games && settings\u2026");
         if (!updateLabel.empty()) {
             AppendMenuW(menu, MF_STRING, 3, updateLabel.c_str());
         }
@@ -259,6 +261,10 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
         auto choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, window, nullptr);
         DestroyMenu(menu);
         if (choice == 1) panel();
+        if (choice == 4) {
+            auto app = tv::fs::join(tv::executableDirectory(), L"TailRemote.exe");
+            ShellExecuteW(nullptr, L"open", app.c_str(), L"--manage", nullptr, SW_SHOWNORMAL);
+        }
         if (choice == 3) {
             const bool inFlight = cachedUpdate.state == "downloading" ||
                                   cachedUpdate.state == "verifying" ||
@@ -290,6 +296,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
             if (wargc >= 2 && std::wstring_view(wargv[1]) == L"--setup") {
                 LocalFree(wargv);
                 return installer::runInstaller(instance, show);
+            }
+            if (wargc >= 2 && std::wstring_view(wargv[1]) == L"--manage") {
+                LocalFree(wargv);
+                return tv::openManagePage();
             }
             if (wargc >= 2 && std::wstring_view(wargv[1]) == L"--panel") {
                 LocalFree(wargv);

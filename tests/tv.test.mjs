@@ -17,5 +17,7 @@ test('pickSpatial moves to the nearest control in the arrow direction', () => {
 test('isTvApp only when the TV app bridge is present', () => {
   assert.equal(isTvApp({}), false);
   assert.equal(isTvApp({ TailRemoteAndroid: { gamepads() {} } }), true);
+  assert.equal(isTvApp({ TailRemoteAndroid: { gamepads() {}, isTv: () => false } }), false);
+  assert.equal(isTvApp({ TailRemoteAndroid: { gamepads() {}, isTv: () => true } }), true);
   assert.equal(isTvApp(null), false);
 });

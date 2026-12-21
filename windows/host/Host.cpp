@@ -284,11 +284,14 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         return complete;
     };
     using Clock = std::chrono::steady_clock;
-    state.local = [&state](const Req& r){
+    state.keyLocal = [&state](const Req& r){
         return r.get_header_value("Host") == state.localHost &&
                !r.has_header("X-Forwarded-For") &&
                !state.localKey.empty() &&
                constantTimeEqual(r.get_header_value(settings::kLocalKeyHeader), state.localKey);
+    };
+    state.local = [&state](const Req& r){
+        return state.keyLocal(r) || manageCookieValid(state, r);
     };
     registerTailnetAuth(server, state);
     updaterMgr.setOnStateChanged([&](const updater::RemoteSnapshot& snap) {

@@ -115,6 +115,20 @@ export function defaultResolution(touchViewer) {
   return touchViewer ? 'screen' : 'auto';
 }
 
+// The PC's starting stream settings, limited to known keys and values.
+export function hostStreamDefaults(host) {
+  const d = host?.streamDefaults;
+  if (!d || typeof d !== 'object') return {};
+  const out = {};
+  if (['auto', 'AV1', 'H265', 'H264'].includes(d.codec)) out.codec = d.codec;
+  if (typeof d.hdr === 'boolean') out.hdr = d.hdr;
+  if (typeof d.gameMode === 'boolean') out.gameMode = d.gameMode;
+  if (d.fpsCap === 'auto' || (Number.isInteger(d.fpsCap) && d.fpsCap >= 24 && d.fpsCap <= 360)) out.fpsCap = d.fpsCap;
+  if (d.bitrate === 'auto' || (Number.isInteger(d.bitrate) && d.bitrate >= 1 && d.bitrate <= 150)) out.bitrate = d.bitrate;
+  if (typeof d.resolution === 'string') out.resolution = d.resolution;
+  return out;
+}
+
 export function normalizeResolution(value) {
   return RESOLUTION_CHOICES.includes(value) ? value : 'auto';
 }

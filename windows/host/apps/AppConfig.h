@@ -20,6 +20,7 @@ struct AppEntry {
     std::string workingDir;  // optional
     std::string image;       // optional .png/.jpg/.ico/.exe; empty = the command's own icon
     std::string waitFor;     // optional process name (e.g. "eldenring.exe") that marks the app as running
+    std::string installDir;  // optional game folder: the app runs while any program from it runs
     bool detached = false;   // true = never end the stream on exit (launchers, stores)
 };
 
@@ -43,6 +44,30 @@ std::string commandProgram(std::string_view cmd);
 
 // Case-insensitive file-name match: "C:\\Games\\Game.EXE" matches "game.exe".
 bool processNameMatches(std::string_view exePathOrName, std::string_view wanted);
+
+// apps.json text for a list (pretty, {"apps":[...]}); ids are kept.
+std::string appsToJson(const std::vector<AppEntry>& apps);
+
+// A game found on the PC, offered in the Games & settings page.
+struct InstalledApp {
+    std::string source;      // "Steam", "Epic", "GOG", "Start menu"
+    std::string name;
+    std::string cmd;
+    std::string installDir;
+    std::string waitFor;
+    std::string image;
+};
+
+// Steam's libraryfolders.vdf -> library paths ("path" values).
+std::vector<std::string> parseSteamLibraryFolders(std::string_view vdf);
+// Steam's appmanifest_*.acf -> appid, name, installdir; false if incomplete.
+bool parseSteamAppManifest(std::string_view acf, std::string& appid, std::string& name, std::string& installdir);
+// Tools and runtimes Steam installs that aren't games.
+bool isSteamTool(std::string_view appid, std::string_view name);
+// Epic Games Launcher manifest (*.item) -> an installed game; false if not a finished install.
+bool parseEpicManifest(std::string_view json, InstalledApp& out);
+// Start menu entries worth offering (not uninstallers, readmes, help or websites).
+bool isUsefulShortcutName(std::string_view name);
 
 // Template written when the user opens apps.json for the first time.
 const char* exampleAppsJson();

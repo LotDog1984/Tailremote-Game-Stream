@@ -6,11 +6,11 @@ to a Windows host, so games see them as if they were plugged into the host.
 ## Host setup (Windows)
 
 Controllers appear on the host as virtual Xbox 360 controllers through the
-**ViGEmBus** driver. Install it once on the host PC:
-
-- Download the latest `ViGEmBus_*_x64_x86_arm64.exe` from
-  <https://github.com/nefarius/ViGEmBus/releases> and run it.
-- No reboot is usually needed. Reconnect the viewer afterwards.
+**ViGEmBus** driver. Install it once on the host PC: open **Games &
+settings** (Start menu, or the tray icon) → Controllers → **Install controller
+driver**. It downloads ViGEmBus 1.22.0 from the official release, checks its
+SHA-256 and starts its installer. No reboot is usually needed. Reconnect the
+viewer afterwards.
 
 Without the driver the viewer shows a notice the first time a controller sends
 input, and everything else keeps working.
@@ -53,9 +53,12 @@ or a fixed rate such as 60 fps.
 
 ## App list
 
-`tailremote apps` opens `%APPDATA%\TailRemote\apps.json` for the list of
-games the viewer shows after Desktop (name, `cmd`, optional `workingDir`,
-`image`, `waitFor`, `detached`). An app runs as the signed-in user inside a
+The **Games & settings** window (Start menu, tray icon, or `TailRemote.exe
+--manage`) edits the list of games the viewer shows after Desktop and finds
+installed Steam, Epic, GOG and Start menu games. It is stored in
+`apps.json` in the user's AppData (name, `cmd`, optional `workingDir`,
+`image`, `waitFor`, `installDir`, `detached`); `installDir` lets the host
+follow a launcher-started game by its install folder. An app runs as the signed-in user inside a
 job object, so a launcher's child processes are followed too; the stream ends
 and the viewer returns to the list when the last of them (or the `waitFor`
 process) exits. A command that hands off to an already running program within

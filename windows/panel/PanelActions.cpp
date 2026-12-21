@@ -629,3 +629,30 @@ void activate(int id) {
 }
 
 } // namespace panel_ui
+
+namespace tv {
+// TailRemote.exe --manage: opens the Games & settings page in an app window,
+// starting the host first if needed.
+int openManagePage() {
+    auto tryOpen = [] {
+        auto conn = tv::http::connectDirect(L"127.0.0.1", panel::apiPort(), 1500, 1500, 3000, 5000);
+        if (!conn) return false;
+        auto doc = panel::request(conn, L"/api/manage/code", "{}");
+        if (!doc) return false;
+        const std::string url = doc.root().str("url");
+        if (url.rfind("http://127.0.0.1:", 0) != 0) return false;
+        return panel_ui::openUrl(tv::i18n::toWide(url), true);
+    };
+    if (tryOpen()) return 0;
+    const auto app = tv::fs::join(tv::executableDirectory(), L"TailRemote.exe");
+    ShellExecuteW(nullptr, L"open", app.c_str(), L"--tray", nullptr, SW_SHOWNORMAL);
+    for (int i = 0; i < 40; ++i) {
+        Sleep(500);
+        if (tryOpen()) return 0;
+    }
+    MessageBoxW(nullptr,
+                L"Tailremote Game Stream isn't running yet. Start it from the Start menu, then open Games & settings from its tray icon.",
+                L"Tailremote Game Stream", MB_OK | MB_ICONINFORMATION);
+    return 1;
+}
+} // namespace tv

@@ -124,6 +124,41 @@ std::vector<DWORD> pidsNamed(const std::string& name, DWORD sessionId) {
     return out;
 }
 
+// Processes in the session that run from dir (a game folder) or one of its subfolders.
+std::vector<DWORD> pidsUnder(const std::string& dirUtf8, DWORD sessionId) {
+    std::vector<DWORD> out;
+    if (dirUtf8.size() < 4) return out;  // never "C:\"
+    std::wstring dir = i18n::toWide(dirUtf8);
+    for (auto& ch : dir) if (ch == L'/') ch = L'\\';
+    while (!dir.empty() && dir.back() == L'\\') dir.pop_back();
+    dir += L'\\';
+    Handle snap{CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)};
+    if (snap.h == INVALID_HANDLE_VALUE) return out;
+    PROCESSENTRY32W pe{};
+    pe.dwSize = sizeof(pe);
+    for (BOOL ok = Process32FirstW(snap.h, &pe); ok; ok = Process32NextW(snap.h, &pe)) {
+        DWORD sid = 0;
+        if (!ProcessIdToSessionId(pe.th32ProcessID, &sid) || sid != sessionId) continue;
+        Handle p{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID)};
+        if (!p.h) continue;
+        wchar_t path[MAX_PATH * 2]{};
+        DWORD n = DWORD(std::size(path));
+        if (QueryFullProcessImageNameW(p.h, 0, path, &n) && n > dir.size() &&
+            CompareStringOrdinal(path, int(dir.size()), dir.c_str(), int(dir.size()), TRUE) == CSTR_EQUAL) {
+            out.push_back(pe.th32ProcessID);
+        }
+    }
+    return out;
+}
+
+// The processes that mean "the game is running": its waitFor name, else
+// anything running from its install folder.
+std::vector<DWORD> followedPids(const AppEntry& e, DWORD sessionId) {
+    if (!e.waitFor.empty()) return pidsNamed(e.waitFor, sessionId);
+    if (!e.installDir.empty()) return pidsUnder(e.installDir, sessionId);
+    return {};
+}
+
 BOOL CALLBACK closeWindowsOf(HWND hwnd, LPARAM lp) {
     const auto* pids = reinterpret_cast<const std::vector<DWORD>*>(lp);
     DWORD pid = 0;
@@ -339,7 +374,7 @@ std::vector<DWORD> AppRunner::trackedPids() {
             for (DWORD i = 0; i < buf.list.NumberOfProcessIdsInList; ++i) pids.push_back(DWORD(buf.list.ProcessIdList[i]));
         }
     }
-    for (DWORD pid : pidsNamed(entry_.waitFor, sessionId_)) pids.push_back(pid);
+    for (DWORD pid : followedPids(entry_, sessionId_)) pids.push_back(pid);
     return pids;
 }
 
@@ -349,13 +384,13 @@ void AppRunner::monitor(uint64_t gen) {
     bool sawWaitFor = false;
     for (;;) {
         HANDLE port = nullptr;
-        std::string waitFor;
+        AppEntry entry;
         bool detached = false;
         {
             std::lock_guard lock(mu_);
             if (stopping_ || generation_ != gen) return;
             port = port_;
-            waitFor = entry_.waitFor;
+            entry = entry_;
             detached = cur_.detached;
         }
         DWORD msg = 0;
@@ -366,13 +401,13 @@ void AppRunner::monitor(uint64_t gen) {
         }
         if (detached) continue;
         const auto elapsed = Clock::now() - started;
-        if (!waitFor.empty()) {
+        if (!entry.waitFor.empty() || !entry.installDir.empty()) {
             DWORD sessionId = 0;
             {
                 std::lock_guard lock(mu_);
                 sessionId = sessionId_;
             }
-            const bool present = !pidsNamed(waitFor, sessionId).empty();
+            const bool present = !followedPids(entry, sessionId).empty();
             sawWaitFor = sawWaitFor || present;
             // Wait up to two minutes for a launcher to start the game, then follow the game.
             if (sawWaitFor ? !present : (jobEmpty && elapsed > std::chrono::minutes(2))) return finish(gen);
@@ -436,12 +471,233 @@ void AppRunner::quit() {
         std::lock_guard lock(mu_);
         if (generation_ != gen || !cur_.running) return;
         if (job_) TerminateJobObject(job_, 0);
-        for (DWORD pid : pidsNamed(entry_.waitFor, sessionId_)) {
+        for (DWORD pid : followedPids(entry_, sessionId_)) {
             Handle p{OpenProcess(PROCESS_TERMINATE, FALSE, pid)};
             if (p.h) TerminateProcess(p.h, 0);
         }
     }
     finish(gen);
+}
+
+
+namespace {
+std::wstring knownFolder(REFKNOWNFOLDERID id, HANDLE tok) {
+    PWSTR p = nullptr;
+    if (FAILED(SHGetKnownFolderPath(id, 0, tok, &p)) || !p) return {};
+    std::wstring out(p);
+    CoTaskMemFree(p);
+    return out;
+}
+bool fileExists(const std::wstring& path) {
+    const DWORD a = GetFileAttributesW(path.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+std::wstring regString(HKEY root, const wchar_t* key, const wchar_t* value) {
+    wchar_t buf[1024]{};
+    DWORD size = sizeof(buf);
+    if (RegGetValueW(root, key, value, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr, buf, &size) != ERROR_SUCCESS)
+        return {};
+    return buf;
+}
+template <class Fn>
+void forEachFile(const std::wstring& dir, const wchar_t* pattern, Fn&& fn) {
+    WIN32_FIND_DATAW fd{};
+    HANDLE h = FindFirstFileW(fs::join(dir, pattern).c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) fn(fs::join(dir, fd.cFileName), std::wstring(fd.cFileName));
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+void walkShortcuts(const std::wstring& dir, int depth, std::vector<InstalledApp>& out) {
+    if (dir.empty() || depth > 3 || out.size() > 600) return;
+    WIN32_FIND_DATAW fd{};
+    HANDLE h = FindFirstFileW(fs::join(dir, L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        const std::wstring name = fd.cFileName;
+        if (name == L"." || name == L"..") continue;
+        const std::wstring full = fs::join(dir, name);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            walkShortcuts(full, depth + 1, out);
+            continue;
+        }
+        const bool lnk = endsWithI(name, L".lnk"), url = endsWithI(name, L".url");
+        if (!lnk && !url) continue;
+        std::string title = i18n::toUtf8(name.substr(0, name.size() - 4));
+        if (!isUsefulShortcutName(title)) continue;
+        InstalledApp a;
+        a.source = "Start menu";
+        a.name = title;
+        a.cmd = i18n::toUtf8(full);
+        a.image = a.cmd;
+        out.push_back(std::move(a));
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+void findSteam(HANDLE tok, std::vector<InstalledApp>& out) {
+    std::wstring steam = regString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath");
+    if (steam.empty()) {
+        AsUser as(tok);
+        HKEY cu = nullptr;
+        if (RegOpenCurrentUser(KEY_READ, &cu) == ERROR_SUCCESS) {
+            steam = regString(cu, L"Software\\Valve\\Steam", L"SteamPath");
+            RegCloseKey(cu);
+        }
+        for (auto& ch : steam) if (ch == L'/') ch = L'\\';
+    }
+    if (steam.empty()) return;
+    std::vector<std::wstring> libs{steam};
+    for (const auto& p : parseSteamLibraryFolders(readSmall(fs::join(steam, L"steamapps\\libraryfolders.vdf")))) {
+        std::wstring w = i18n::toWide(p);
+        bool dup = false;
+        for (const auto& l : libs) dup = dup || CompareStringOrdinal(l.c_str(), -1, w.c_str(), -1, TRUE) == CSTR_EQUAL;
+        if (!dup) libs.push_back(w);
+    }
+    const std::wstring cache = fs::join(steam, L"appcache\\librarycache");
+    for (const auto& lib : libs) {
+        const std::wstring apps = fs::join(lib, L"steamapps");
+        forEachFile(apps, L"appmanifest_*.acf", [&](const std::wstring& path, const std::wstring&) {
+            std::string id, name, dir;
+            if (!parseSteamAppManifest(readSmall(path), id, name, dir) || isSteamTool(id, name)) return;
+            InstalledApp a;
+            a.source = "Steam";
+            a.name = name;
+            a.cmd = "steam://rungameid/" + id;
+            a.installDir = i18n::toUtf8(fs::join(fs::join(apps, L"common"), i18n::toWide(dir)));
+            const std::wstring wid = i18n::toWide(id);
+            for (const auto& c : {fs::join(cache, wid + L"_library_600x900.jpg"),
+                                  fs::join(fs::join(cache, wid), L"library_600x900.jpg"),
+                                  fs::join(cache, wid + L"_icon.jpg")}) {
+                if (fileExists(c)) { a.image = i18n::toUtf8(c); break; }
+            }
+            out.push_back(std::move(a));
+        });
+    }
+}
+void findEpic(std::vector<InstalledApp>& out) {
+    const std::wstring data = knownFolder(FOLDERID_ProgramData, nullptr);
+    if (data.empty()) return;
+    forEachFile(fs::join(data, L"Epic\\EpicGamesLauncher\\Data\\Manifests"), L"*.item",
+                [&](const std::wstring& path, const std::wstring&) {
+                    InstalledApp a;
+                    if (parseEpicManifest(readSmall(path), a)) out.push_back(std::move(a));
+                });
+}
+void findGog(std::vector<InstalledApp>& out) {
+    HKEY games = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\GOG.com\\Games", 0, KEY_READ, &games) != ERROR_SUCCESS)
+        return;
+    wchar_t sub[256];
+    for (DWORD i = 0;; ++i) {
+        DWORD len = DWORD(std::size(sub));
+        if (RegEnumKeyExW(games, i, sub, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        const std::wstring key = std::wstring(L"SOFTWARE\\WOW6432Node\\GOG.com\\Games\\") + sub;
+        const std::wstring name = regString(HKEY_LOCAL_MACHINE, key.c_str(), L"gameName");
+        const std::wstring exe = regString(HKEY_LOCAL_MACHINE, key.c_str(), L"exe");
+        const std::wstring path = regString(HKEY_LOCAL_MACHINE, key.c_str(), L"path");
+        if (name.empty() || exe.empty() || !fileExists(exe)) continue;
+        InstalledApp a;
+        a.source = "GOG";
+        a.name = i18n::toUtf8(name);
+        a.cmd = "\"" + i18n::toUtf8(exe) + "\"";
+        a.installDir = i18n::toUtf8(path);
+        a.image = i18n::toUtf8(exe);
+        out.push_back(std::move(a));
+    }
+    RegCloseKey(games);
+}
+} // namespace
+
+std::vector<InstalledApp> findInstalledApps() {
+    std::vector<InstalledApp> out;
+    Handle tok{userToken()};
+    findSteam(tok.h, out);
+    findEpic(out);
+    findGog(out);
+    std::vector<InstalledApp> shortcuts;
+    walkShortcuts(knownFolder(FOLDERID_CommonPrograms, nullptr), 0, shortcuts);
+    {
+        AsUser as(tok.h);
+        walkShortcuts(knownFolder(FOLDERID_Programs, tok.h), 0, shortcuts);
+    }
+    // A store game usually has a Start menu shortcut too: keep the store entry.
+    for (auto& s : shortcuts) {
+        bool dup = false;
+        for (const auto& a : out) dup = dup || CompareStringOrdinal(i18n::toWide(a.name).c_str(), -1,
+                                                                    i18n::toWide(s.name).c_str(), -1, TRUE) == CSTR_EQUAL;
+        if (!dup) out.push_back(std::move(s));
+    }
+    return out;
+}
+
+bool userFileExists(const std::string& path) {
+    if (path.empty()) return false;
+    Handle tok{userToken()};
+    AsUser as(tok.h);
+    wchar_t expanded[MAX_PATH * 2]{};
+    std::wstring w = i18n::toWide(path);
+    if (ExpandEnvironmentStringsW(w.c_str(), expanded, DWORD(std::size(expanded)))) w = expanded;
+    return fileExists(w);
+}
+
+bool saveApps(const std::vector<AppEntry>& apps, std::string& err) {
+    Handle tok{userToken()};
+    if (!tok.h) { err = "Sign in to Windows on this PC first."; return false; }
+    AsUser as(tok.h);
+    const auto path = appsJsonPath();
+    if (path.empty()) { err = "Could not find your AppData folder."; return false; }
+    CreateDirectoryW(fs::parentPath(path).c_str(), nullptr);
+    const std::string text = appsToJson(apps);
+    const std::wstring tmp = path + L".tmp";
+    {
+        Handle f{CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr)};
+        DWORD wrote = 0;
+        if (f.h == INVALID_HANDLE_VALUE || !WriteFile(f.h, text.data(), DWORD(text.size()), &wrote, nullptr) ||
+            wrote != text.size()) {
+            err = "Could not save the game list.";
+            return false;
+        }
+    }
+    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(tmp.c_str());
+        err = "Could not save the game list.";
+        return false;
+    }
+    return true;
+}
+
+bool runAsUserViaShell(const std::wstring& commandLine, std::string& err) {
+    Handle tok{userToken()};
+    if (!tok.h) { err = "Sign in to Windows on this PC first."; return false; }
+    wchar_t sysDir[MAX_PATH]{};
+    GetSystemDirectoryW(sysDir, MAX_PATH);
+    std::wstring line = L"\"" + fs::join(sysDir, L"cmd.exe") + L"\" /d /c start \"\" " + commandLine;
+    void* env = nullptr;
+    CreateEnvironmentBlock(&env, tok.h, FALSE);
+    wchar_t desktop[] = L"winsta0\\default";
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.lpDesktop = desktop;
+    PROCESS_INFORMATION pi{};
+    const BOOL ok = CreateProcessAsUserW(tok.h, nullptr, line.data(), nullptr, nullptr, FALSE,
+                                         CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, env, nullptr, &si, &pi);
+    const DWORD e = GetLastError();
+    if (env) DestroyEnvironmentBlock(env);
+    if (!ok) { err = "Could not start it (error " + std::to_string(e) + ")."; return false; }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
+std::wstring userTempDir() {
+    Handle tok{userToken()};
+    if (!tok.h) return {};
+    const std::wstring local = knownFolder(FOLDERID_LocalAppData, tok.h);
+    if (local.empty()) return {};
+    const std::wstring dir = fs::join(local, L"Temp");
+    CreateDirectoryW(dir.c_str(), nullptr);
+    return dir;
 }
 
 } // namespace tv::apps

@@ -249,7 +249,8 @@ void registerTailnetAuth(http::Server& server, HostState& state) {
     server.set_pre_routing_handler([&state](const Req& r, Res& res) {
         bool hostLocal = state.local(r);
         auto host = r.get_header_value("Host");
-        bool allowed = hostLocal;
+        // The Games & settings link (one-time code) is let through to its route.
+        bool allowed = hostLocal || manageBootstrapRequest(state, r);
         if (!allowed && !state.test && !r.has_header("Tailscale-Funnel-Request")) {
             const bool proxyOk = state.tailscaleProxyVerifier
                 ? state.tailscaleProxyVerifier(r.remote_port, state.port)

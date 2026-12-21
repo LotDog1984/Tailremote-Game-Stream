@@ -55,3 +55,13 @@ test('phones default to Match this screen', async () => {
   assert.equal(defaultResolution(false), 'auto');
   assert.equal(normalizeResolution('screen'), 'screen');
 });
+
+test('host stream defaults are filtered to known values', async () => {
+  const { hostStreamDefaults } = await import('../web/display-mode.js');
+  assert.deepEqual(hostStreamDefaults(null), {});
+  assert.deepEqual(
+    hostStreamDefaults({ streamDefaults: { codec: 'AV1', hdr: true, gameMode: false, fpsCap: 60, bitrate: 'auto', resolution: '1080p' } }),
+    { codec: 'AV1', hdr: true, gameMode: false, fpsCap: 60, bitrate: 'auto', resolution: '1080p' },
+  );
+  assert.deepEqual(hostStreamDefaults({ streamDefaults: { codec: 'VP9', fpsCap: 5000, bitrate: '40' } }), {});
+});

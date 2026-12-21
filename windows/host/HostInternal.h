@@ -51,7 +51,14 @@ struct HostState {
     SessionMap sessions;
     bool restorePending = false;
     std::optional<std::chrono::steady_clock::time_point> idleSince;
-    std::function<bool(const Req&)> local;
+    std::function<bool(const Req&)> local;     // local key header, or the Games & settings cookie
+    std::function<bool(const Req&)> keyLocal;  // local key header only (panel, tray, CLI)
+    struct ManageAuth {
+        std::mutex mu;
+        std::string code;  // one-time, from POST /api/manage/code
+        std::chrono::steady_clock::time_point codeExpiry{};
+        std::vector<std::pair<std::string, std::chrono::steady_clock::time_point>> sessions;
+    } manage;
     std::function<bool(int, int)> tailscaleProxyVerifier;
     std::function<std::vector<Display>()> available;
     // Last member: destroyed first, so its exit callback never sees a torn-down state.
@@ -109,6 +116,10 @@ void expireAuthFailures(HostState& state);
 void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state);
 void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state);
 void registerAppRoutes(http::Server& srv, bool isDirect, HostState& state);
+void registerManageRoutes(http::Server& srv, bool isDirect, HostState& state);
+bool manageCookieValid(HostState& state, const Req& r);
+bool manageBootstrapRequest(HostState& state, const Req& r);
+void addStreamDefaults(MutJsonVal payload);
 // Ends every stream that was started for app id (the app exited or was quit).
 void endAppSessions(HostState& state, const std::string& id);
 void registerPeersRoute(http::Server& server, HostState& state, ProgressiveDiscovery& progDisc,

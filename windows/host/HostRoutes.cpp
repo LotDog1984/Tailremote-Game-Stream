@@ -312,6 +312,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                .set("virtualDisplays", physicalModes)
                .set("virtualDisplayDriverInstalled", vddState != vdd::DriverState::NotInstalled)
                .set("virtualDisplayDriverDisabled", vddState == vdd::DriverState::Disabled);
+        addStreamDefaults(payload);
         auto sessArr = payload.addArr("sessions");
         for (const auto& row : sessionRows) {
             const auto& d = row.diag;
@@ -706,6 +707,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     srv.Post("/api/displays/{id}/mode",displayModeRoute);
     registerSessionRoutes(srv, isDirect, state);
     registerAppRoutes(srv, isDirect, state);
+    registerManageRoutes(srv, isDirect, state);
     srv.Get("/icon-180.png", [web](const Req&, Res& res){
         if (res.file(fs::join(web, L"icon-180.png"), "image/png")) return;
         auto png = cachedAppleTouchIconPng();

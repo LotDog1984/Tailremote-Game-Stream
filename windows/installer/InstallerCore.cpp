@@ -182,21 +182,23 @@ static void updateSystemPath(const std::wstring &dir, bool add) {
     RegCloseKey(key);
 }
 
-static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &targetExe) {
+static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &targetExe,
+                             const wchar_t *linkName = L"Tailremote Game Stream.lnk",
+                             const wchar_t *args = nullptr,
+                             const wchar_t *description = L"Tailremote Game Stream") {
     PWSTR folder = nullptr;
     if (FAILED(SHGetKnownFolderPath(folderId, 0, nullptr, &folder)) || !folder)
         return;
-    // Remove the shortcut name older builds used, then write the new one.
-    fs::removePath(fs::join(folder, L"TailRemote.lnk"));
-    auto linkPath = fs::join(folder, L"Tailremote Game Stream.lnk");
+    auto linkPath = fs::join(folder, linkName);
     CoTaskMemFree(folder);
 
     ComPtr<IShellLinkW> link;
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))))
         return;
     link->SetPath(targetExe.c_str());
+    if (args) link->SetArguments(args);
     link->SetWorkingDirectory(fs::parentPath(targetExe).c_str());
-    link->SetDescription(L"Tailremote Game Stream");
+    link->SetDescription(description);
     link->SetIconLocation(targetExe.c_str(), 0);
     ComPtr<IPersistFile> pf;
     if (SUCCEEDED(link.As(&pf))) {
@@ -204,17 +206,20 @@ static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &
     }
 }
 
+// Only this app's shortcuts: the original TailRemote's "TailRemote.lnk" is left alone.
 static void removeShortcutAt(const KNOWNFOLDERID &folderId) {
     PWSTR folder = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(folderId, 0, nullptr, &folder)) && folder) {
-        fs::removePath(fs::join(folder, L"TailRemote.lnk"));
         fs::removePath(fs::join(folder, L"Tailremote Game Stream.lnk"));
+        fs::removePath(fs::join(folder, L"Tailremote Game Stream - Games & settings.lnk"));
         CoTaskMemFree(folder);
     }
 }
 
 static void createStartMenuShortcut(const std::wstring &targetExe) {
     createShortcutAt(FOLDERID_CommonPrograms, targetExe);
+    createShortcutAt(FOLDERID_CommonPrograms, targetExe, L"Tailremote Game Stream - Games & settings.lnk",
+                     L"--manage", L"Add games and change Tailremote Game Stream settings");
 }
 
 static void createDesktopShortcut(const std::wstring &targetExe) {

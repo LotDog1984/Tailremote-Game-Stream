@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        gamepads.setContext(this);
         gamepads.setListener(new GamepadBridge.Listener() {
             @Override
             public void onMenuCombo() {
@@ -155,7 +156,9 @@ public final class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(64), dp(40), dp(64), dp(40));
+        int padX = gamepads.isTv() ? dp(64) : dp(20);
+        int padY = gamepads.isTv() ? dp(40) : dp(20);
+        root.setPadding(padX, padY, padX, padY);
         scroll.addView(root);
 
         TextView title = new TextView(this);

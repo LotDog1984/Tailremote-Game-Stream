@@ -10,7 +10,10 @@ import { createPadNavigator } from './apps.js';
 const FOCUSABLE = 'button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function isTvApp(win = typeof window !== 'undefined' ? window : null) {
-  return Boolean(win?.TailRemoteAndroid && typeof win.TailRemoteAndroid.gamepads === 'function');
+  const bridge = win?.TailRemoteAndroid;
+  if (!bridge || typeof bridge.gamepads !== 'function') return false;
+  // The same Android app runs on phones; only TVs get the D-pad TV layout.
+  return typeof bridge.isTv === 'function' ? bridge.isTv() !== false : true;
 }
 
 // Picks the candidate nearest in the arrow's direction from `from` (DOMRect-like);

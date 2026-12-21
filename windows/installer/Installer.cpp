@@ -662,8 +662,11 @@ LRESULT CALLBACK wndProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
             if (gState == State::Done) {
                 if (gMode == Mode::Install) {
                     auto app = tv::fs::join(gInstallDir, L"TailRemote.exe");
-                    if (tv::fs::exists(app))
+                    if (tv::fs::exists(app)) {
                         ShellExecuteW(nullptr, L"open", app.c_str(), nullptr, gInstallDir.c_str(), SW_SHOWNORMAL);
+                        // Straight to Games & settings, so adding games is the next step.
+                        ShellExecuteW(nullptr, L"open", app.c_str(), L"--manage", gInstallDir.c_str(), SW_SHOWNORMAL);
+                    }
                 }
                 DestroyWindow(w);
             } else if (gState == State::Error) {

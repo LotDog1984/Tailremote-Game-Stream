@@ -35,7 +35,7 @@ original TailRemote (its own folder, service, settings, firewall rules and
 ports: Tailscale `7453`, LAN `7454`), and both can run at the same time.
 If you installed a Game Stream test build from before 3.0.8, uninstall it
 first (Settings → Apps; it used the original TailRemote's names), then install
-the new one and set up the app list again with `tailremote apps`.
+the new one and add your games again in Games & settings.
 Update prompts in this build come from this repository's releases, not from
 the official TailRemote: when a newer build is out, an update notice appears
 and the update installs only when you click it (the download is checked
@@ -44,41 +44,35 @@ against its SHA-256 first).
 ## 2. Install the host pieces
 
 1. Run the installer and allow it through the Windows firewall when asked.
-2. Install **ViGEmBus** for controllers:
-   <https://github.com/nefarius/ViGEmBus/releases> (the `*_x64_x86_arm64.exe`).
+   When it finishes, click **Open**: the **Games & settings** window opens.
+   Later you find it in the Start menu (**Tailremote Game Stream - Games &
+   settings**) or by right-clicking the tray icon → **Games & settings…**.
+2. In Games & settings → **Controllers**, click **Install controller driver**
+   (ViGEmBus). It downloads the official installer, checks it, and starts it;
+   click through it. The tab turns green when the driver is ready.
 3. Optional, for wheels and sticks: **usbip-win2**, see
-   [USB-PASSTHROUGH.md](USB-PASSTHROUGH.md).
+   [USB-PASSTHROUGH.md](USB-PASSTHROUGH.md). Normal controllers do not need it.
 4. Optional: in TailRemote's panel, enable the **virtual display** if you want
    the stream to match each viewer's resolution and refresh rate.
 
 ## 3. Set up your games (app list)
 
 Like Apollo, the viewer can open on a list of apps instead of the desktop.
+Everything is in the **Games & settings** window:
 
-1. On the PC, open a terminal and run `tailremote apps` (in the TailRemote
-   install folder if it is not on your PATH). Notepad opens `apps.json` in
-   your AppData folder, with two examples.
-2. Add one entry per game:
-   ```json
-   {
-     "apps": [
-       { "name": "Cyberpunk 2077", "cmd": "\"C:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe\"" },
-       { "name": "Elden Ring", "cmd": "steam://rungameid/1245620", "waitFor": "eldenring.exe" },
-       { "name": "Steam Big Picture", "cmd": "steam://open/bigpicture", "detached": true },
-       { "name": "Retro", "cmd": "C:\\Emu\\retroarch.exe", "workingDir": "C:\\Emu", "image": "C:\\Emu\\cover.png" }
-     ]
-   }
-   ```
-   - `cmd`: a program, a shortcut (`.lnk`), a script, or a URL such as
-     `steam://rungameid/<id>`.
-   - `waitFor`: the game's process name. Needed for Steam/Epic links and
-     launchers, so the stream ends when the game, not the launcher, closes.
-   - `detached: true`: never end the stream when the app closes (stores,
-     launchers, Big Picture).
-   - `image`: optional cover (`.png`, `.jpg`, `.ico` or `.exe`). Without it, the
-     program's own icon is used.
-3. Save, then run `tailremote apps list` to check it. Viewers see the new list
-   the next time it opens.
+- **Games → Add a game** lists the games installed on this PC (Steam, Epic,
+  GOG and Start menu), with covers. Search, click one, done. **Another
+  program** lets you browse to any `.exe`, shortcut or link.
+- Each game can be renamed (click its name), moved up or down, or removed.
+  Untick **End the stream when it closes** for launchers and stores.
+- Changes save on their own; viewers see the new list the next time it opens.
+- Steam and Epic games are followed through their install folder, so the
+  stream ends when the game closes even though the launcher started it.
+- **Stream quality** sets the default codec, resolution, frame rate, bitrate,
+  HDR and Game mode for viewers that have not picked their own.
+- **Connect** shows the Tailscale and LAN addresses with Copy buttons, and can
+  turn LAN mode on and make a new passcode.
+- **General** turns start-with-Windows on or off and checks for updates.
 
 Desktop is always the first tile and streams the desktop as before; you close
 whatever you open yourself. Any other tile starts that app as you (the signed-in
@@ -119,7 +113,7 @@ firewalls can block it.
 | Windows PC | Chrome or Edge, open the address. Install it as an app (address bar → Install) for a full-screen window. |
 | Mac | The **Tailremote Game Stream** Mac app (`TailremoteGameStream-mac-arm64.dmg` or `-mac-x64.dmg` from the release; first start: System Settings → Privacy & Security → Open Anyway, see [desktop-client/README.md](../desktop-client/README.md)). Chrome or Edge also work. |
 | Linux | The Linux app (`.AppImage` or `.deb` from the release), or Chrome / Chromium. Firefox works without rumble. |
-| Google TV / Android TV | Install `TailremoteGameStream-tv.apk`, see [android-tv/README.md](../android-tv/README.md). |
+| Google TV / Android TV / Android phone | Install `TailremoteGameStream-android.apk`, see [android-tv/README.md](../android-tv/README.md). |
 
 Then in the viewer:
 - Open the stream panel and turn on **Game mode**.
@@ -207,7 +201,7 @@ down one codec by itself and shows a notice.
 - [ ] **Controller:** connect a controller to the viewer and press a button.
       On the PC, run `joy.cpl` (Win+R): an "Xbox 360 Controller for Windows"
       should appear and react. If the viewer shows "Controllers need ViGEmBus",
-      install ViGEmBus and reconnect.
+      install it from Games & settings → Controllers and reconnect.
 - [ ] **Two controllers:** a second controller becomes a second Xbox pad.
 - [ ] **Rumble:** in a game with vibration, rumble plays on the viewer's
       controller (Chromium browsers and the TV app).
@@ -226,11 +220,12 @@ down one codec by itself and shows a notice.
 - Controller not detected in the browser: press a button after the page has
   focus (browsers only reveal controllers after input), and check that the
   page is HTTPS (Tailscale mode).
-- Controller detected but no pad on the PC: ViGEmBus is missing, or another
-  app already uses all its slots; reboot after installing ViGEmBus if needed.
+- Controller detected but no pad on the PC: open Games & settings →
+  Controllers and install the driver, or another app already uses all its
+  slots; reboot after installing ViGEmBus if needed.
 - Stutter over Tailscale: check that Tailscale shows a **direct** connection
   (`tailscale status`), not a DERP relay; relays add latency.
-- An app does not start: run `tailremote apps list` for errors in `apps.json`.
+- An app does not start: in Games & settings → Games, remove it and add it again from **Add a game**.
   Games that need administrator rights show a UAC prompt on the PC; approve it
   there (or from the Desktop stream).
 - The stream ends right after a Steam/Epic game starts, or never ends: add

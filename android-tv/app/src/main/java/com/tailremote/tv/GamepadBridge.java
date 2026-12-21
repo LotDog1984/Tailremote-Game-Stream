@@ -1,5 +1,8 @@
 package com.tailremote.tv;
 
+import android.app.UiModeManager;
+import android.content.Context;
+import android.content.res.Configuration;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.SparseArray;
@@ -46,6 +49,19 @@ final class GamepadBridge {
     }
 
     private volatile Listener listener;
+    private volatile boolean tv = true;
+
+    /** Remembers whether this device is a TV (Google TV / Android TV) or a phone/tablet. */
+    void setContext(Context ctx) {
+        UiModeManager ui = (UiModeManager) ctx.getSystemService(Context.UI_MODE_SERVICE);
+        tv = ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+
+    /** True on a TV; the page then uses the D-pad friendly TV layout. */
+    @JavascriptInterface
+    public boolean isTv() {
+        return tv;
+    }
 
     void setListener(Listener l) {
         listener = l;

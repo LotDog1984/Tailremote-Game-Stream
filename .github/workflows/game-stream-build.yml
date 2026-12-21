@@ -137,13 +137,13 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then name="${GITHUB_REF_NAME#v}"; else name="3.0.$GITHUB_RUN_NUMBER"; fi
           gradle -p android-tv --no-daemon assembleRelease -PtvVersionCode="$GITHUB_RUN_NUMBER" -PtvVersionName="$name"
           mkdir -p out
-          cp android-tv/app/build/outputs/apk/release/app-release.apk out/TailremoteGameStream-tv.apk
+          cp android-tv/app/build/outputs/apk/release/app-release.apk out/TailremoteGameStream-android.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-tv
-          path: out/TailremoteGameStream-tv.apk
+          path: out/TailremoteGameStream-android.apk
           if-no-files-found: error
 
   desktop-linux:
@@ -191,7 +191,10 @@ jobs:
 
   desktop-mac:
     name: Desktop client (macOS)
-    runs-on: macos-latest
+    # Intel runner: GitHub's Apple Silicon (macos-latest) queue is often full
+    # and drops the job after 15 minutes. electron-builder still packages both
+    # arm64 and x64 here, ad-hoc signed.
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: desktop-client
@@ -298,7 +301,7 @@ jobs:
           platforms = {
               "windows-x64-setup": {"version": version, "urls": [f"{base}/TailremoteGameStream-windows-x64-setup.exe"], "sha256": sha("TailremoteGameStream-windows-x64-setup.exe")},
               "windows-x64": {"version": version, "urls": [f"{base}/TailremoteGameStream-windows-x64-portable.zip"], "sha256": sha("TailremoteGameStream-windows-x64-portable.zip")},
-              "android-tv": {"version": version, "versionCode": int(os.environ["GITHUB_RUN_NUMBER"]), "url": f"{base}/TailremoteGameStream-tv.apk", "sha256": sha("TailremoteGameStream-tv.apk")},
+              "android-tv": {"version": version, "versionCode": int(os.environ["GITHUB_RUN_NUMBER"]), "url": f"{base}/TailremoteGameStream-android.apk", "sha256": sha("TailremoteGameStream-android.apk")},
           }
           desktop = {
               "mac-arm64": "TailremoteGameStream-mac-arm64.zip",
@@ -331,7 +334,7 @@ jobs:
           notes="Tailremote Game Stream ${VERSION}, built from ${GITHUB_REF_NAME} at ${short}.
 
           - Windows host: TailremoteGameStream-windows-x64-setup.exe (installer) or -portable.zip
-          - Google TV / Android TV: TailremoteGameStream-tv.apk (sideload once; later versions update from inside the app)
+          - Android (Google TV, Android TV, phones, tablets): TailremoteGameStream-android.apk (install once; later versions update from inside the app)
           - Mac client: TailremoteGameStream-mac-arm64.dmg (Apple Silicon) or -mac-x64.dmg (Intel)
           - Linux client: TailremoteGameStream-linux-x86_64.AppImage or -linux-amd64.deb
           - Setup and testing: WINDOWS-GAMING-TEST-GUIDE.md

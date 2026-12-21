@@ -1,0 +1,60 @@
+:root { color-scheme: dark; --bg: #0b0f14; --card: #141b24; --line: #223042; --text: #e8eef5; --sub: #8fa1b5; --accent: #2a8cff; --ok: #39c27a; --bad: #e0a040; --danger: #ff6b6b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+.top { display: flex; gap: 14px; align-items: center; padding: 22px 28px 8px; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 18px; margin: 0 0 4px; }
+h3 { font-size: 15px; margin: 0 0 4px; }
+.sub { color: var(--sub); margin: 4px 0 0; font-size: 13px; }
+.tabs { display: flex; gap: 4px; padding: 8px 24px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--sub); padding: 10px 14px; font: inherit; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+main { max-width: 860px; padding: 20px 28px 60px; }
+.sectionHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+button { font: inherit; border-radius: 8px; padding: 7px 14px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.ghost { background: none; }
+button.danger { color: var(--danger); }
+.games { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.game { display: flex; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.gameIcon { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #0d131b; flex: none; }
+.gameInfo { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.gameName { background: none; border: 1px solid transparent; color: var(--text); font: inherit; font-weight: 600; font-size: 16px; padding: 2px 6px; margin-left: -7px; border-radius: 6px; width: 100%; }
+.gameName:hover, .gameName:focus { border-color: var(--line); outline: none; }
+.gameCmd { color: var(--sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gameTools { display: flex; gap: 6px; flex: none; }
+.check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.check.small { font-size: 12px; color: var(--sub); }
+.empty { color: var(--sub); background: var(--card); border: 1px dashed var(--line); border-radius: 12px; padding: 22px; text-align: center; }
+.warn { color: var(--bad); font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.card.form { display: grid; gap: 14px; }
+.card.form label:not(.check) { display: grid; gap: 6px; color: var(--sub); font-size: 13px; }
+select, input[type=text], input[type=number], input[type=search] { font: inherit; color: var(--text); background: #0d131b; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+select { max-width: 420px; }
+.status { font-weight: 600; margin-bottom: 10px; }
+.status.ok { color: var(--ok); }
+.status.bad { color: var(--bad); }
+.rowHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.switch { display: flex; gap: 6px; align-items: center; }
+.addrs { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.addrRow { display: flex; gap: 10px; align-items: center; }
+.addrLabel { color: var(--sub); font-size: 12px; min-width: 70px; }
+.addrRow code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: #0d131b; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 13px; user-select: all; }
+.inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.inline input[type=text] { flex: 1; min-width: 220px; }
+.saved { color: var(--ok); margin: 0; }
+dialog { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(640px, 92vw); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+.dialog { padding: 18px 20px; display: grid; gap: 12px; }
+.installed { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow: auto; display: grid; gap: 4px; }
+.groupHead { color: var(--sub); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 10px 4px 2px; }
+.pick { display: flex; gap: 12px; align-items: center; padding: 6px 8px; border-radius: 8px; }
+.pick:hover { background: var(--card); }
+.pickIcon { width: 36px; height: 36px; object-fit: contain; border-radius: 6px; flex: none; }
+.pickName { flex: 1; }
+details summary { cursor: pointer; color: var(--accent); }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #1f2a37; border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; }
+.toast.error { border-color: var(--danger); }

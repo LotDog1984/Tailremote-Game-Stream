@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { createAppPicker } from './apps.js';
 import { installTvMode, isTvApp } from './tv.js';
 import { setAudioOffer } from './codec.js';
-import { defaultResolution, normalizeResolution, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { defaultResolution, hostStreamDefaults, normalizeResolution, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
@@ -454,7 +454,10 @@ function startViewer() {
       const parsed = JSON.parse(localStorage.getItem(prefKey()) || '{}');
       if (parsed && typeof parsed === 'object') saved = parsed;
     } catch {}
-    prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? value]));
+    // Starting values set on the PC (Games & settings > Stream quality) apply
+    // until this device changes them.
+    const hostDefaults = hostStreamDefaults(host);
+    prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? hostDefaults[key] ?? value]));
     if (saved.dataSaver === undefined) {
       const oldBitrate = String(saved.maxBitrate ?? '');
       prefs.dataSaver = oldBitrate === '1' || oldBitrate === '6' || (typeof saved.fps === 'number' && saved.fps <= 30);
@@ -465,7 +468,9 @@ function startViewer() {
     prefs.gameMode = Boolean(prefs.gameMode);
     if (prefs.fpsCap !== 'auto' && !Number.isInteger(prefs.fpsCap)) prefs.fpsCap = 'auto';
     if (prefs.bitrate !== 'auto' && !(Number.isInteger(prefs.bitrate) && prefs.bitrate >= 1 && prefs.bitrate <= 150)) prefs.bitrate = 'auto';
-    prefs.resolution = normalizeResolution(saved.resolution ?? defaultResolution(touchViewer));
+    prefs.resolution = normalizeResolution(
+      saved.resolution ?? (hostDefaults.resolution && hostDefaults.resolution !== 'auto' ? hostDefaults.resolution : defaultResolution(touchViewer)),
+    );
     prefs.fps = streamMode(prefs).fps;
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';

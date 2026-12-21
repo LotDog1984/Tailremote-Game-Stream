@@ -133,6 +133,7 @@ add_library(host STATIC
   host/HostRoutes.cpp
   host/HostSessionRoutes.cpp
   host/HostAppRoutes.cpp
+  host/HostManage.cpp
   host/apps/AppConfig.cpp
   host/apps/AppRunner.cpp
   host/TailHTTP.cpp
