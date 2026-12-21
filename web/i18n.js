@@ -113,6 +113,8 @@ const EN_DICT = {
   "panel.codec": "Codec",
   "panel.hdr": "HDR",
   "panel.gameMode": "Game mode",
+  "panel.frameRate": "Frame rate",
+  "panel.frameRateAuto": "Auto ({fps} fps)",
   "panel.swapCtrlCmd": "Swap Ctrl / Cmd",
   "panel.automatic": "Automatic",
   "panel.automaticCodec": "Automatic ({codec})",

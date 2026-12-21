@@ -55,6 +55,7 @@ const DEFAULTS = {
   hud: false,
   hdr: false,
   gameMode: false,
+  fpsCap: 'auto',
 };
 
 startViewer();
@@ -116,8 +117,11 @@ function startViewer() {
   function streamMode(p = prefs) {
     const dataSaver = Boolean(p?.dataSaver);
     const tiers = availableFps();
+    // fpsCap pins a rate (e.g. 60) when the screen allows it; 'auto' takes the highest.
+    const cap = Number(p?.fpsCap);
+    const pinned = !dataSaver && tiers.includes(cap) ? cap : null;
     return {
-      fps: dataSaver ? 30 : tiers[tiers.length - 1] || 60,
+      fps: dataSaver ? 30 : pinned || tiers[tiers.length - 1] || 60,
       maxBitrateMbps: dataSaver ? 3 : null,
     };
   }
@@ -408,6 +412,7 @@ function startViewer() {
     }
     prefs.hdr = Boolean(prefs.hdr);
     prefs.gameMode = Boolean(prefs.gameMode);
+    if (prefs.fpsCap !== 'auto' && !Number.isInteger(prefs.fpsCap)) prefs.fpsCap = 'auto';
     prefs.fps = streamMode(prefs).fps;
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
@@ -638,6 +643,7 @@ function startViewer() {
     getCurrent,
     save,
     streamMode,
+    availableFps,
     codecName,
     selectDisplay,
     beginSelection,

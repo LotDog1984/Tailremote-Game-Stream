@@ -66,6 +66,7 @@ export function renderStreamPanel({
   getCurrent,
   save,
   codecName,
+  availableFps,
   preference,
   setDataSaver,
   refreshHud,
@@ -134,6 +135,19 @@ export function renderStreamPanel({
   if (getDisplay()?.hdr === true) {
     segmentedField(details, t('panel.hdr'), [['off', t('panel.off')], ['on', t('panel.on')]],
       prefs.hdr ? 'on' : 'off', (v) => preference('hdr', v === 'on'));
+  }
+  // Frame rate: Auto takes the highest rate both screens support; a fixed
+  // rate (e.g. 60) is kept for games that are locked to it or to save bandwidth.
+  const tiers = availableFps?.() || [];
+  if (tiers.length > 1) {
+    const top = tiers[tiers.length - 1];
+    selectField(
+      details,
+      t('panel.frameRate'),
+      [['auto', t('panel.frameRateAuto', { fps: top })], ...tiers.filter((f) => f >= 30).map((f) => [String(f), f + ' fps'])],
+      prefs.fpsCap === 'auto' || !tiers.includes(prefs.fpsCap) ? 'auto' : String(prefs.fpsCap),
+      (v) => preference('fpsCap', v === 'auto' ? 'auto' : Number(v)),
+    );
   }
   // Game mode: the host encoder caps each frame's size so no single frame
   // (a scene cut, an explosion) can queue behind itself on the network.

@@ -81,8 +81,10 @@ firewalls can block it.
 
 Then in the viewer:
 - Open the stream panel and turn on **Game mode**.
-- Pick the highest frame rate offered; 144, 165 and 240 fps appear when both
-  the PC display and the viewer screen support them.
+- Under **Frame rate**, keep **Auto** (the highest rate both screens support)
+  or pin a rate such as **60 fps**. 90, 120, 144, 165 and 240 fps appear when
+  both the PC display and the viewer screen run that fast. On 60 Hz screens
+  the stream simply runs at 60 fps.
 - Leave the codec on **Automatic**. HEVC is used when both sides support it.
 
 ## 5. Test checklist

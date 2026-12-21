@@ -46,6 +46,7 @@ export function installPanels({
   getCurrent,
   save,
   streamMode,
+  availableFps,
   codecName,
   selectDisplay,
   beginSelection,
@@ -435,6 +436,7 @@ export function installPanels({
     if (prefs[key] === value) return;
     prefs[key] = value;
     if (key === 'codec') onCodecChange?.();
+    if (key === 'fpsCap') prefs.fps = streamMode(prefs).fps;
     save();
     refreshBadges();
     connect();
@@ -498,6 +500,7 @@ export function installPanels({
       getCurrent,
       save,
       codecName,
+      availableFps,
       preference,
       setDataSaver,
       refreshHud,

@@ -48,6 +48,8 @@ slightly softer for a moment after big changes; leave it off for desktop work.
 
 Windows hosts accept 144, 165 and 240 fps. The viewer offers them when both
 the host display (or virtual display) and the viewer's screen run that fast.
+The stream panel's **Frame rate** setting picks Auto (the highest common rate)
+or a fixed rate such as 60 fps.
 
 ## Google TV / Android TV
 
