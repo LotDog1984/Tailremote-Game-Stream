@@ -48,6 +48,7 @@ const DEFAULTS = {
   view: 'fit',
   hud: false,
   hdr: false,
+  gameMode: false,
 };
 
 startViewer();
@@ -399,6 +400,7 @@ function startViewer() {
       prefs.dataSaver = Boolean(prefs.dataSaver);
     }
     prefs.hdr = Boolean(prefs.hdr);
+    prefs.gameMode = Boolean(prefs.gameMode);
     prefs.fps = streamMode(prefs).fps;
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';

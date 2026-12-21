@@ -174,9 +174,9 @@ VideoPipeline::VideoPipeline(Display display,
                     if (desktop) {
                         encoder = desktop->texture()
                             ? selectEncoder(desktop->texture(), pendingSwitch->vendor, codec,
-                                            initFps, initRate, implementation, failed, &switchErr, h264Profile, desktop->isHdrOutput())
+                                            initFps, initRate, implementation, failed, &switchErr, h264Profile, desktop->isHdrOutput(), stats->gameMode.load(std::memory_order_relaxed))
                             : selectNv12Encoder(desktop->width(), desktop->height(), codec,
-                                                initFps, initRate, implementation, failed, &switchErr, h264Profile);
+                                                initFps, initRate, implementation, failed, &switchErr, h264Profile, stats->gameMode.load(std::memory_order_relaxed));
                         if (!encoder && desktop->isHdrOutput()) {
                             hdrFallback = true;
                             failed.clear();
@@ -184,9 +184,9 @@ VideoPipeline::VideoPipeline(Display display,
                             if (desktop) {
                                 encoder = desktop->texture()
                                     ? selectEncoder(desktop->texture(), pendingSwitch->vendor, codec,
-                                                    initFps, initRate, implementation, failed, &switchErr, h264Profile, false)
+                                                    initFps, initRate, implementation, failed, &switchErr, h264Profile, false, stats->gameMode.load(std::memory_order_relaxed))
                                     : selectNv12Encoder(desktop->width(), desktop->height(), codec,
-                                                        initFps, initRate, implementation, failed, &switchErr, h264Profile);
+                                                        initFps, initRate, implementation, failed, &switchErr, h264Profile, stats->gameMode.load(std::memory_order_relaxed));
                             }
                         }
                     }
@@ -378,9 +378,9 @@ VideoPipeline::VideoPipeline(Display display,
                             if (!encoder) {
                                 encoder = desktop->texture()
                                     ? selectEncoder(desktop->texture(), currentDisplay.vendor, codec,
-                                                    fps, rate, implementation, failed, &encErr, h264Profile, desktop->isHdrOutput())
+                                                    fps, rate, implementation, failed, &encErr, h264Profile, desktop->isHdrOutput(), stats->gameMode.load(std::memory_order_relaxed))
                                     : selectNv12Encoder(desktop->width(), desktop->height(), codec,
-                                                        fps, rate, implementation, failed, &encErr, h264Profile);
+                                                        fps, rate, implementation, failed, &encErr, h264Profile, stats->gameMode.load(std::memory_order_relaxed));
                                 if (!encoder && desktop->isHdrOutput()) {
                                     hdrFallback = true;
                                     recreateRequested = true;

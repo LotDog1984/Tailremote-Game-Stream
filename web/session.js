@@ -625,6 +625,7 @@ export function initSession({
         clientId: getClientId(),
       };
       if (prefs.dataSaver) request.maxBitrateMbps = 3;
+      if (prefs.gameMode) request.game = true;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
       if (preferHdr) {
         request.hdr = true;

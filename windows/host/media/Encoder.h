@@ -32,6 +32,17 @@ struct EncodedPacket {
     double encodeSeconds = 0.0;
 };
 
+// Rate-control buffer (VBV) in bits. Desktop streaming keeps half a second so
+// text stays sharp after big changes. Game mode keeps about one frame, the
+// usual setting for game streaming: no frame can grow so large that it takes
+// several frame times to send, at the cost of brief softness on scene cuts.
+inline UINT32 encoderBufferSizeBits(int bitrate, int fps, bool gameMode) {
+    const int rate = bitrate > 0 ? bitrate : 1;
+    if (!gameMode) return static_cast<UINT32>(rate / 2 > 0 ? rate / 2 : 1);
+    const int perFrame = rate / (fps > 0 ? fps : 60);
+    return static_cast<UINT32>(perFrame > 0 ? perFrame : 1);
+}
+
 class Encoder {
 public:
     Encoder();
@@ -40,7 +51,7 @@ public:
 
     bool open(ID3D11Device* device, const std::string& backend, int width, int height, int fps, int bitrate,
               ID3D11Device* encodeDevice = nullptr, std::string* err = nullptr,
-              H264Profile h264Profile = H264Profile::Baseline, bool hdr = false);
+              H264Profile h264Profile = H264Profile::Baseline, bool hdr = false, bool gameMode = false);
     using Packet = std::function<void(const EncodedPacket&)>;
     void setPacketCallback(Packet callback);
     bool encode(ID3D11Texture2D* texture, int64_t pts, bool key,
@@ -54,6 +65,7 @@ public:
 
 private:
     friend struct EncoderTestAccess;
+    UINT32 bufferSizeBits(int bitrate) const;
     struct AsyncEventCallback;
     struct PtsEntry {
         int64_t mfTime = 0;
@@ -161,6 +173,7 @@ private:
     bool async_ = false;
     bool software_ = false;
     bool hdr_ = false;
+    bool gameMode_ = false;
     bool vbrRateControl_ = false;
     bool nvencVbr_ = false;
 };
@@ -169,15 +182,16 @@ std::vector<std::string> encoders(UINT vendor, VideoCodec codec = VideoCodec::H2
 std::unique_ptr<Encoder> selectEncoder(ID3D11Texture2D* sample, UINT vendor, VideoCodec codec, int fps, int bitrate,
                                       std::string& implementation, const std::vector<std::string>& failed,
                                       std::string* err = nullptr,
-                                      H264Profile h264Profile = H264Profile::Baseline, bool hdr = false);
+                                      H264Profile h264Profile = H264Profile::Baseline, bool hdr = false,
+                                      bool gameMode = false);
 std::unique_ptr<Encoder> selectSoftwareEncoder(int width, int height, VideoCodec codec, int fps, int bitrate,
                                                std::string& implementation, const std::vector<std::string>& failed,
                                                std::string* err = nullptr,
-                                               H264Profile h264Profile = H264Profile::Baseline);
+                                               H264Profile h264Profile = H264Profile::Baseline, bool gameMode = false);
 std::unique_ptr<Encoder> selectNv12Encoder(int width, int height, VideoCodec codec, int fps, int bitrate,
                                            std::string& implementation, const std::vector<std::string>& failed,
                                            std::string* err = nullptr,
-                                           H264Profile h264Profile = H264Profile::Baseline);
+                                           H264Profile h264Profile = H264Profile::Baseline, bool gameMode = false);
 void invalidateEncoderCache(std::string_view implementation);
 bool supportsHardwareHEVC();
 } // namespace tv

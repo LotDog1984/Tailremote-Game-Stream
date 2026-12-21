@@ -265,7 +265,8 @@ void Session::syncAudioLocked(bool wantAudio) {
 bool Session::answer(const std::string& offer, const std::string& ip, bool audio,
                      std::string& sdpOut, std::string& errOut,
                      const std::string& codec, const std::string& preferredCodec, bool direct,
-                     int hevcLevel, int maxWidth, int maxHeight, bool hdr) {
+                     int hevcLevel, int maxWidth, int maxHeight, bool hdr, bool gameMode) {
+    stats->gameMode.store(gameMode, std::memory_order_relaxed);
     std::lock_guard lock(negotiation_);
     if (!transport_) {
         errOut = "Session is closed";

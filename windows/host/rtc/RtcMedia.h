@@ -23,6 +23,7 @@ struct StreamStats {
     std::atomic_int captureFps{60};
     std::atomic_bool showCursor{false};
     std::atomic_bool forceKeyFrame{false};
+    std::atomic_bool gameMode{false}; // cap encoder VBV at ~1 frame for low latency
     int maxBitrate = 0;
     int width = 0, height = 0;
     bool hdr = false;

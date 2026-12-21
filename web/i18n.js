@@ -112,6 +112,7 @@ const EN_DICT = {
   "panel.advanced": "Advanced & diagnostics",
   "panel.codec": "Codec",
   "panel.hdr": "HDR",
+  "panel.gameMode": "Game mode",
   "panel.swapCtrlCmd": "Swap Ctrl / Cmd",
   "panel.automatic": "Automatic",
   "panel.automaticCodec": "Automatic ({codec})",

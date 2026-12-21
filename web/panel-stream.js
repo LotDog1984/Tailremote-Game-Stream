@@ -135,6 +135,10 @@ export function renderStreamPanel({
     segmentedField(details, t('panel.hdr'), [['off', t('panel.off')], ['on', t('panel.on')]],
       prefs.hdr ? 'on' : 'off', (v) => preference('hdr', v === 'on'));
   }
+  // Game mode: the host encoder caps each frame's size so no single frame
+  // (a scene cut, an explosion) can queue behind itself on the network.
+  segmentedField(details, t('panel.gameMode'), [['off', t('panel.off')], ['on', t('panel.on')]],
+    prefs.gameMode ? 'on' : 'off', (v) => preference('gameMode', v === 'on'));
   if (canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
     segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
       getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));

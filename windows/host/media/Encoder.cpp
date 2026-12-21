@@ -184,13 +184,14 @@ Encoder::~Encoder() {
 }
 
 bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int h, int fps, int bitrate,
-                   ID3D11Device* encodeDevice, std::string* err, H264Profile h264Profile, bool hdr) {
+                   ID3D11Device* encodeDevice, std::string* err, H264Profile h264Profile, bool hdr, bool gameMode) {
     if (st_->mft || eventCallback_) { if (err) *err = "Encoder already open"; return false; }
     if (!ensureMediaFoundation(err)) return false;
 
     software_ = (backend == "h264_mf_software");
     vbrRateControl_ = false;
     nvencVbr_ = false;
+    gameMode_ = gameMode;
     const bool hevc = backend.starts_with("hevc_");
     hdr_ = hdr && hevc && !software_;
     if (!encodeDevice) encodeDevice = device;
@@ -358,11 +359,12 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonRateControlMode, rcMode);
     if (vbrRateControl_) {
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMaxBitRate, 100000000u);
+        if (gameMode_) setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, bufferSizeBits(bitrate));
     } else if (nvencVbr_) {
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncVideoMinQP, 20u);
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, static_cast<UINT32>(std::max(1, bitrate / 2)));
+        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, bufferSizeBits(bitrate));
     } else {
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, static_cast<UINT32>(std::max(1, bitrate / 2)));
+        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, bufferSizeBits(bitrate));
     }
     applyBitrate(targetBitrate_);
     setBool(codecApi_.Get(), CODECAPI_AVLowLatencyMode, true);
@@ -448,7 +450,9 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMaxBitRate, 100000000u);
     } else if (nvencVbr_) {
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncVideoMinQP, 20u);
-        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, static_cast<UINT32>(std::max(1, bitrate / 2)));
+        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, bufferSizeBits(bitrate));
+    } else if (gameMode_) {
+        setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, bufferSizeBits(bitrate));
     }
     setBool(codecApi_.Get(), CODECAPI_AVLowLatencyMode, true);
     applyBitrate(targetBitrate_);
@@ -471,6 +475,12 @@ void Encoder::applyBitrate(int bitrate) {
     if (!vbrRateControl_) {
         setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonMaxBitRate, static_cast<UINT32>(bitrate));
     }
+    // A frame-sized VBV only stays frame-sized if it follows the bitrate.
+    if (gameMode_) setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonBufferSize, bufferSizeBits(bitrate));
+}
+
+UINT32 Encoder::bufferSizeBits(int bitrate) const {
+    return encoderBufferSizeBits(bitrate, fps_, gameMode_);
 }
 
 void Encoder::setPacketCallback(Packet callback) {
