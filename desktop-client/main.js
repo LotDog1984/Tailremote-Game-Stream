@@ -166,13 +166,15 @@ async function checkForUpdates(manual) {
   updateBusy = true;
   try {
     const manifest = await updater.fetchManifest(net.fetch.bind(net));
-    const latest = String(manifest?.version || '');
+    const entry = key ? updater.pickEntry(manifest, key) : null;
+    // This platform's own entry decides: a build carried over from an older
+    // release keeps its version, so it isn't offered again.
+    const latest = entry ? entry.version : String(manifest?.version || '');
     if (!latest || updater.compareVersions(latest, app.getVersion()) <= 0) {
       if (manual) dialog.showMessageBox(win, { type: 'info', message: 'Tailremote Game Stream is up to date.', detail: `Version ${app.getVersion()}` });
       return false;
     }
     if (!manual && store.get('skippedVersion') === latest) return false;
-    const entry = key ? updater.pickEntry(manifest, key) : null;
     if (!entry) {
       // .deb installs and source runs: point to the release page.
       const { response } = await dialog.showMessageBox(win, {

@@ -210,6 +210,10 @@ jobs:
   publish:
     name: Publish release
     needs: [windows, android-tv, desktop, web-tests]
+    # Publish even if a desktop client build failed or never got a runner
+    # (macOS runners sometimes queue for a long time); the previous release's
+    # files for that platform are carried over.
+    if: ${{ always() && needs.windows.result == 'success' && needs.android-tv.result == 'success' && needs.web-tests.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -222,29 +226,64 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Carry over desktop builds that did not finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p prev
+          gh release download latest -D prev -p latest.json 2>/dev/null || true
+          for pat in 'TailremoteGameStream-mac-*' 'TailremoteGameStream-linux-*'; do
+            if ! compgen -G "dist/$pat" >/dev/null; then
+              echo "No new $pat in this build; keeping the previous release's files"
+              gh release download latest -D dist -p "$pat" 2>/dev/null || true
+            fi
+          done
+          ls -la dist
+
       - name: Write latest.json for the in-app updaters
         env:
           VERSION: ${{ needs.windows.outputs.version }}
+          FRESH_DESKTOP: ${{ needs.desktop.result }}
         shell: bash
         run: |
           set -euo pipefail
-          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/latest"
-          sha() { sha256sum "dist/$1" | cut -d' ' -f1; }
-          cat > dist/latest.json <<JSON
-          {
-            "version": "${VERSION}",
-            "notes": "Tailremote Game Stream ${VERSION} (${GITHUB_SHA::7})",
-            "platforms": {
-              "windows-x64-setup": { "version": "${VERSION}", "urls": ["${base}/TailremoteGameStream-windows-x64-setup.exe"], "sha256": "$(sha TailremoteGameStream-windows-x64-setup.exe)" },
-              "windows-x64": { "version": "${VERSION}", "urls": ["${base}/TailremoteGameStream-windows-x64-portable.zip"], "sha256": "$(sha TailremoteGameStream-windows-x64-portable.zip)" },
-              "android-tv": { "version": "${VERSION}", "versionCode": ${GITHUB_RUN_NUMBER}, "url": "${base}/TailremoteGameStream-tv.apk", "sha256": "$(sha TailremoteGameStream-tv.apk)" },
-              "mac-arm64": { "version": "${VERSION}", "url": "${base}/TailremoteGameStream-mac-arm64.zip", "sha256": "$(sha TailremoteGameStream-mac-arm64.zip)" },
-              "mac-x64": { "version": "${VERSION}", "url": "${base}/TailremoteGameStream-mac-x64.zip", "sha256": "$(sha TailremoteGameStream-mac-x64.zip)" },
-              "linux-x64-appimage": { "version": "${VERSION}", "url": "${base}/TailremoteGameStream-linux-x86_64.AppImage", "sha256": "$(sha TailremoteGameStream-linux-x86_64.AppImage)" }
-            }
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          version = os.environ["VERSION"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          base = f"https://github.com/{repo}/releases/download/latest"
+          dist = pathlib.Path("dist")
+          prev = {}
+          try:
+              prev = json.loads(pathlib.Path("prev/latest.json").read_text()).get("platforms", {})
+          except Exception:
+              pass
+          def sha(name):
+              return hashlib.sha256((dist / name).read_bytes()).hexdigest()
+          platforms = {
+              "windows-x64-setup": {"version": version, "urls": [f"{base}/TailremoteGameStream-windows-x64-setup.exe"], "sha256": sha("TailremoteGameStream-windows-x64-setup.exe")},
+              "windows-x64": {"version": version, "urls": [f"{base}/TailremoteGameStream-windows-x64-portable.zip"], "sha256": sha("TailremoteGameStream-windows-x64-portable.zip")},
+              "android-tv": {"version": version, "versionCode": int(os.environ["GITHUB_RUN_NUMBER"]), "url": f"{base}/TailremoteGameStream-tv.apk", "sha256": sha("TailremoteGameStream-tv.apk")},
           }
-          JSON
-          python3 -m json.tool dist/latest.json
+          desktop = {
+              "mac-arm64": "TailremoteGameStream-mac-arm64.zip",
+              "mac-x64": "TailremoteGameStream-mac-x64.zip",
+              "linux-x64-appimage": "TailremoteGameStream-linux-x86_64.AppImage",
+          }
+          for key, name in desktop.items():
+              if not (dist / name).exists():
+                  continue
+              digest = sha(name)
+              old = prev.get(key) or {}
+              # A carried-over file keeps the version it was built as.
+              v = old.get("version", version) if old.get("sha256") == digest else version
+              platforms[key] = {"version": v, "url": f"{base}/{name}", "sha256": digest}
+          doc = {"version": version, "notes": f"Tailremote Game Stream {version} ({os.environ['GITHUB_SHA'][:7]})", "platforms": platforms}
+          (dist / "latest.json").write_text(json.dumps(doc, indent=2) + "\n")
+          print(json.dumps(doc, indent=2))
+          PY
 
       - name: Publish to GitHub Releases
         env:
