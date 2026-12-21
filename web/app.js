@@ -11,6 +11,12 @@ import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { codecName, initSession } from './session.js';
 
+// Buckets a measured or reported refresh rate into a streamable frame rate.
+function refreshTier(hz) {
+  if (!(hz > 0)) return 60;
+  return hz >= 230 ? 240 : hz >= 158 ? 165 : hz >= 138 ? 144 : hz >= 110 ? 120 : hz >= 82 ? 90 : 60;
+}
+
 function measureViewerHz() {
   return new Promise((resolve) => {
     let done = false;
@@ -34,7 +40,7 @@ function measureViewerHz() {
       deltas.sort((a, b) => a - b);
       const median = deltas[Math.floor(deltas.length / 2)];
       const hz = median > 0 ? 1000 / median : 60;
-      finish(hz >= 110 ? 120 : hz >= 82 ? 90 : 60);
+      finish(refreshTier(hz));
     };
     requestAnimationFrame(step);
   });
@@ -101,10 +107,11 @@ function startViewer() {
   const isSelectionCurrent = (generation) => generation === selectionGeneration;
 
   function availableFps() {
-    const rawHost = Number(display?.refreshRate) || 60;
-    const hostHz = rawHost >= 110 ? 120 : rawHost >= 82 ? 90 : 60;
-    const cap = Math.min(hostHz, viewerHz);
-    return [30, 60, 90, 120].filter((f) => f <= cap);
+    const hostHz = refreshTier(Number(display?.refreshRate) || 60);
+    // Rates above 120 need a host that accepts them (it advertises maxFps).
+    const hostMax = Number(host?.maxFps) || 120;
+    const cap = Math.min(hostHz, viewerHz, hostMax);
+    return [30, 60, 90, 120, 144, 165, 240].filter((f) => f <= cap);
   }
   function streamMode(p = prefs) {
     const dataSaver = Boolean(p?.dataSaver);
