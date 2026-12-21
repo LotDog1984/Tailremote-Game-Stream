@@ -299,12 +299,16 @@ if(TAILREMOTE_BUILD_TESTS)
   target_link_libraries(test_peers_auth PRIVATE host)
   add_test(NAME test_peers_auth COMMAND test_peers_auth)
 
+  add_executable(test_manage_auth tests/test_manage_auth.cpp)
+  target_link_libraries(test_manage_auth PRIVATE host)
+  add_test(NAME test_manage_auth COMMAND test_manage_auth)
+
   add_executable(test_wgc_seh tests/test_wgc_seh.cpp)
   target_link_libraries(test_wgc_seh PRIVATE media)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_json test_app_config test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
+    foreach(_tv_test test_json test_app_config test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_manage_auth test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

@@ -240,8 +240,14 @@ int main() {
         adv.stop();
         CHECK(!adv.isAdvertising());
 
-        ResolveResult afterCtx{};
-        CHECK(!resolveInstance(expectedInstance, afterCtx));
+        // Windows' DNS cache can answer for a moment after the goodbye; allow it to expire.
+        bool stillResolves = true;
+        for (int attempt = 0; attempt < 10 && stillResolves; ++attempt) {
+            if (attempt) Sleep(1000);
+            ResolveResult afterCtx{};
+            stillResolves = resolveInstance(expectedInstance, afterCtx);
+        }
+        CHECK(!stillResolves);
 
         const std::string serveUrl = "https://win-box.tail1234.ts.net:7453";
         auto tsProps = buildDirectMdnsTxtProperties("Workstation", "192.168.1.42", 7453, "https", serveUrl);

@@ -14,6 +14,7 @@
 #include "HttpClient.h"
 #include "I18n.h"
 #include <shlobj.h>
+#include <bcrypt.h>
 #include <algorithm>
 #include <chrono>
 
@@ -42,6 +43,17 @@ std::string cookieValue(const Req& r, const char* name) {
         pos = semi + 1;
     }
     return {};
+}
+
+// 32 random bytes as 64 hex characters, for the one-time code and the session cookie.
+std::string randomSecret() {
+    unsigned char bytes[32]{};
+    if (BCryptGenRandom(nullptr, bytes, sizeof(bytes), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return {};
+    static const char* hex = "0123456789abcdef";
+    std::string out;
+    out.reserve(64);
+    for (unsigned char b : bytes) { out.push_back(hex[b >> 4]); out.push_back(hex[b & 15]); }
+    return out;
 }
 
 bool onLocalHost(const HostState& state, const Req& r) {
@@ -116,7 +128,7 @@ void registerManageRoutes(http::Server& srv, bool isDirect, HostState& state) {
     // Panel/tray (with the local key header) asks for a one-time code.
     srv.Post("/api/manage/code", [&state](const Req& r, Res& res) {
         if (!state.keyLocal || !state.keyLocal(r)) return replyError(res, "Local access required.", 403);
-        const std::string code = generateDirectToken();
+        const std::string code = randomSecret();
         if (code.empty()) return replyError(res, "Could not create a code.", 500);
         {
             std::lock_guard lock(state.manage.mu);
@@ -135,7 +147,8 @@ void registerManageRoutes(http::Server& srv, bool isDirect, HostState& state) {
                             "text/html; charset=utf-8");
             return;
         }
-        const std::string token = generateDirectToken();
+        const std::string token = randomSecret();
+        if (token.empty()) return replyError(res, "Could not start the settings session.", 500);
         {
             std::lock_guard lock(state.manage.mu);
             state.manage.code.clear();
