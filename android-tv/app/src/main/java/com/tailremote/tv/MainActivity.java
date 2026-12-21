@@ -181,15 +181,32 @@ public final class MainActivity extends Activity {
         searching.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         found.addView(searching);
         final java.util.Set<String> seen = new java.util.HashSet<>();
-        discovery = new HostDiscovery(this, (name, url) -> {
+        userMovedOnSetup = false;
+        final HostDiscovery.Listener onFound = (name, url) -> {
             if (!seen.add(url)) return;
             if (searching.getParent() != null) found.removeView(searching);
             Button b = tvButton(name + "\n" + url);
             b.setOnClickListener(v -> connectTo(url));
-            found.addView(b, rowParams());
-            if (getCurrentFocus() == null || getCurrentFocus() instanceof EditText) b.requestFocus();
-        });
+            // Home network addresses go first and get the focus: they work without Tailscale.
+            final boolean lan = url.startsWith("http://");
+            if (lan) found.addView(b, 0, rowParams());
+            else found.addView(b, rowParams());
+            if (!userMovedOnSetup && (lan || getCurrentFocus() == null || getCurrentFocus() instanceof EditText)) b.requestFocus();
+        };
+        discovery = new HostDiscovery(this, onFound);
         discovery.start();
+
+        Button rescan = tvButton(getString(R.string.setup_rescan));
+        rescan.setGravity(Gravity.CENTER);
+        rescan.setOnClickListener(v -> {
+            if (discovery != null) discovery.stop();
+            seen.clear();
+            found.removeAllViews();
+            found.addView(searching);
+            discovery = new HostDiscovery(this, onFound);
+            discovery.start();
+        });
+        root.addView(rescan, rowParams());
 
         java.util.List<String> recent = recentHosts();
         Button firstRecent = null;
@@ -218,7 +235,7 @@ public final class MainActivity extends Activity {
         input.setTextColor(Color.WHITE);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         input.setHintTextColor(Color.GRAY);
-        input.setHint("https://my-pc.tail1234.ts.net:7453");
+        input.setHint("192.168.1.20");
         if (current != null) input.setText(current);
         root.addView(input, rowParams());
 
@@ -227,7 +244,7 @@ public final class MainActivity extends Activity {
         root.addView(connect, rowParams());
 
         final Runnable submit = () -> {
-            String value = input.getText().toString().trim();
+            String value = normalizeTyped(input.getText().toString());
             if (!value.startsWith("http://") && !value.startsWith("https://")) {
                 Toast.makeText(this, R.string.setup_invalid, Toast.LENGTH_LONG).show();
                 return;
@@ -323,6 +340,21 @@ public final class MainActivity extends Activity {
     }
 
     private static final long LOAD_TIMEOUT_MS = 25000;
+    private boolean userMovedOnSetup;
+
+    /** Accepts a bare PC address: 192.168.1.20 or 192.168.1.20:7454 becomes the LAN link. */
+    static String normalizeTyped(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty() || value.contains("://")) return value;
+        if (value.matches("[A-Za-z0-9.\\-]+(:\\d{1,5})?(/.*)?")) {
+            if (value.endsWith(".ts.net") || value.contains(".ts.net:") || value.contains(".ts.net/")) {
+                return "https://" + (value.matches(".*:\\d+.*") ? value : value + ":7453");
+            }
+            String hostPort = value.matches("[^/]*:\\d+.*") ? value : value.replaceFirst("^([^/]+)", "$1:7454");
+            return "http://" + hostPort;
+        }
+        return value;
+    }
     private int mainFrameStatus;
     private boolean pageLoaded;
 
@@ -427,6 +459,7 @@ public final class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (web == null && event.getAction() == KeyEvent.ACTION_DOWN) userMovedOnSetup = true;
         if (web != null && gamepads.onKeyEvent(event)) return true;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && web != null) {
             if (event.getAction() == KeyEvent.ACTION_UP) {

@@ -363,12 +363,12 @@ int main() {
         CHECK(unsetNoTS.port == DirectConfig::kDefaultPort);
 
         auto unsetWithTS = parseDirectConfig(emptyDoc.root(), true);
-        CHECK(!unsetWithTS.enabled);
+        CHECK(unsetWithTS.enabled); // on by default even with Tailscale
         CHECK(unsetWithTS.port == DirectConfig::kDefaultPort);
 
         auto missingBoolDoc = JsonDoc::parse(R"({"directNetwork":{"port":8444}})");
         CHECK(parseDirectConfig(missingBoolDoc.root(), false).enabled);
-        CHECK(!parseDirectConfig(missingBoolDoc.root(), true).enabled);
+        CHECK(parseDirectConfig(missingBoolDoc.root(), true).enabled);
 
         auto explicitFalseDoc = JsonDoc::parse(R"({"directNetwork":{"enabled":false,"port":7454,"token":"A3K9M7"}})");
         auto explicitFalseNoTS = parseDirectConfig(explicitFalseDoc.root(), false);

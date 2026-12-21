@@ -154,10 +154,13 @@ bool constantTimeEqual(std::string_view a, std::string_view b) {
 }
 
 DirectConfig parseDirectConfig(JsonVal root, bool tailscaleInstalled) {
+    (void)tailscaleInstalled;
     DirectConfig cfg;
     auto sub = root["directNetwork"];
     if (!sub.isObject() || !sub["enabled"].isBool()) {
-        cfg.enabled = !tailscaleInstalled;
+        // Game Stream: LAN mode is on unless turned off, so TVs and phones at
+        // home can connect without Tailscale (it still needs the passcode).
+        cfg.enabled = true;
         return cfg;
     }
     cfg.enabled = sub.boolean("enabled", false);
