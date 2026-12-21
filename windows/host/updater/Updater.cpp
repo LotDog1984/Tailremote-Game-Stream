@@ -226,7 +226,8 @@ CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
     plat["urls"].forEachArray([&](JsonVal u) {
         if (u.isString()) {
             auto s = u.str();
-            if (!s.empty()) urls.push_back(std::move(s));
+            // Downloads only over HTTPS; the file is then checked against the manifest's SHA-256.
+            if (s.rfind("https://", 0) == 0) urls.push_back(std::move(s));
         }
     });
     std::string sha = plat.str("sha256");

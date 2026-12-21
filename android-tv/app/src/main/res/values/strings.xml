@@ -10,4 +10,11 @@
     <string name="setup_manual">Or enter an address</string>
     <string name="setup_invalid">Enter an address that starts with http:// or https://</string>
     <string name="exit_hint">Press Back again to change PC</string>
+    <string name="update_title">Update available</string>
+    <string name="update_message">TailRemote TV %1$s is ready. Install it now?</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Later</string>
+    <string name="update_allow">Allow \"Install unknown apps\" for TailRemote TV, then press Back and choose Install again.</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_failed">The update could not be installed. Try again later.</string>
 </resources>

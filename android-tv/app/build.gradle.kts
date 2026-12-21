@@ -2,6 +2,11 @@ plugins {
     id("com.android.application")
 }
 
+// CI passes the version (-PtvVersionCode=N -PtvVersionName=3.0.N) so the in-app
+// updater can tell builds apart.
+val tvVersionCode = (findProperty("tvVersionCode") as String?)?.toIntOrNull() ?: 1
+val tvVersionName = (findProperty("tvVersionName") as String?) ?: "0.1.0"
+
 android {
     namespace = "com.tailremote.tv"
     compileSdk = 35
@@ -10,15 +15,37 @@ android {
         applicationId = "com.tailremote.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = tvVersionCode
+        versionName = tvVersionName
+    }
+
+    // Every build must be signed with the same key for in-app updates to install.
+    // Set TV_KEYSTORE_FILE / TV_KEYSTORE_PASSWORD / TV_KEY_ALIAS / TV_KEY_PASSWORD
+    // (GitHub secrets in CI) to use your own key; otherwise the public test key in
+    // android-tv/keystore is used, which is fine for testing but not for publishing.
+    signingConfigs {
+        create("shared") {
+            val path = System.getenv("TV_KEYSTORE_FILE")
+            storeFile = if (!path.isNullOrBlank()) file(path) else rootProject.file("keystore/test-signing.jks")
+            storePassword = System.getenv("TV_KEYSTORE_PASSWORD").takeUnless { it.isNullOrBlank() } ?: "tailremote-test"
+            keyAlias = System.getenv("TV_KEY_ALIAS").takeUnless { it.isNullOrBlank() } ?: "tv"
+            keyPassword = System.getenv("TV_KEY_PASSWORD").takeUnless { it.isNullOrBlank() } ?: "tailremote-test"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("shared")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("shared")
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

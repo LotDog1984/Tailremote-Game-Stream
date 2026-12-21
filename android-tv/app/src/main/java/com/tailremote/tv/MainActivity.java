@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     private static final long BACK_TWICE_MS = 2000;
 
     private final GamepadBridge gamepads = new GamepadBridge();
+    private final TvUpdater updater = new TvUpdater(this);
     private WebView web;
     private HostDiscovery discovery;
     private long lastBackAt;
@@ -65,6 +66,13 @@ public final class MainActivity extends Activity {
         final String url = prefs().getString(KEY_URL, "");
         if (url.isEmpty()) showSetup(null);
         else showViewer(url);
+        updater.checkAsync();
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (TvUpdater.ACTION_INSTALL_STATUS.equals(intent.getAction())) updater.onInstallStatus(intent);
     }
 
     private SharedPreferences prefs() {

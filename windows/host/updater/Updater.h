@@ -7,7 +7,13 @@
 
 namespace tv::updater {
 
-inline constexpr const wchar_t* kManifestUrl = L"https://updates.tailremote.com/latest.json";
+// Tailremote Game Stream updates come from this repository's GitHub Releases: the
+// build workflow attaches latest.json (version, download URLs, SHA-256) to the
+// rolling "latest" release. Updates install only when the user asks for them.
+inline constexpr const wchar_t* kManifestUrl =
+    L"https://github.com/LotDog1984/Tailremote-Game-Stream/releases/download/latest/latest.json";
+// TailRemote's manifest, still used only for virtual display driver mirror URLs.
+inline constexpr const wchar_t* kVddManifestUrl = L"https://updates.tailremote.com/latest.json";
 
 struct UpdateInfo {
     std::string version;
@@ -123,7 +129,7 @@ bool isExecutablePayloadPath(const std::wstring& filePath);
 // Verifies WinVerifyTrust signature and publisher pinning for an update binary.
 bool verifyTrustedUpdateBinary(const std::wstring& filePath, const SignerIdentity& installedSelf);
 
-// Checks https://updates.tailremote.com/latest.json for an update.
+// Checks kManifestUrl (this repository's latest GitHub release) for an update.
 CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
                             const std::string& skippedVersion,
                             const std::wstring& manifestUrlOverride = L"");

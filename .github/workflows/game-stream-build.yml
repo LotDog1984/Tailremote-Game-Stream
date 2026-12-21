@@ -1,14 +1,14 @@
 name: Build and publish Tailremote Game Stream
 
 # Builds the Windows host (installer + portable zip) and the Google TV app on
-# every push to main or game-streaming, and publishes them as the rolling
-# "latest" pre-release. Pushing a tag such as v0.2.0 publishes a numbered release.
+# every push to main and publishes them, with latest.json for the in-app
+# updaters, as the rolling "latest" release. Pushing a tag such as v3.1.0 also
+# publishes a numbered release. Build N is version 3.0.N.
 
 on:
   push:
     branches:
       - main
-      - game-streaming
     tags:
       - 'v*'
   workflow_dispatch:
@@ -66,12 +66,7 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^[vV]?(\d+\.\d+\.\d+)') {
             $version = $Matches[1]
           } else {
-            $cmake = Get-Content -LiteralPath 'windows/CMakeLists.txt' -Raw
-            if ($cmake -match 'set\(TAILREMOTE_VERSION\s+"([^"]+)"') {
-              $version = $Matches[1] -replace '^[vV]', ''
-            } else {
-              $version = '1.1.0'
-            }
+            $version = "3.0.$env:GITHUB_RUN_NUMBER"
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           "cache=$env:RUNNER_TEMP\TailRemoteBuild" >> $env:GITHUB_OUTPUT
@@ -125,12 +120,24 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      # Debug-signed so it installs by sideloading without a signing key.
+      # Signed with the TV_KEYSTORE_* secrets when they exist, else with the
+      # public test key in android-tv/keystore (same key every build, so
+      # in-app updates install over the previous version).
       - name: Build APK
+        env:
+          TV_KEYSTORE_BASE64: ${{ secrets.TV_KEYSTORE_BASE64 }}
+          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
         run: |
-          gradle -p android-tv --no-daemon assembleDebug
+          if [ -n "$TV_KEYSTORE_BASE64" ]; then
+            echo "$TV_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tv.jks"
+            export TV_KEYSTORE_FILE="$RUNNER_TEMP/tv.jks"
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then name="${GITHUB_REF_NAME#v}"; else name="3.0.$GITHUB_RUN_NUMBER"; fi
+          gradle -p android-tv --no-daemon assembleRelease -PtvVersionCode="$GITHUB_RUN_NUMBER" -PtvVersionName="$name"
           mkdir -p out
-          cp android-tv/app/build/outputs/apk/debug/app-debug.apk out/TailremoteGameStream-tv.apk
+          cp android-tv/app/build/outputs/apk/release/app-release.apk out/TailremoteGameStream-tv.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -162,6 +169,27 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Write latest.json for the in-app updaters
+        env:
+          VERSION: ${{ needs.windows.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/latest"
+          sha() { sha256sum "dist/$1" | cut -d' ' -f1; }
+          cat > dist/latest.json <<JSON
+          {
+            "version": "${VERSION}",
+            "notes": "Tailremote Game Stream ${VERSION} (${GITHUB_SHA::7})",
+            "platforms": {
+              "windows-x64-setup": { "version": "${VERSION}", "urls": ["${base}/TailremoteGameStream-windows-x64-setup.exe"], "sha256": "$(sha TailremoteGameStream-windows-x64-setup.exe)" },
+              "windows-x64": { "version": "${VERSION}", "urls": ["${base}/TailremoteGameStream-windows-x64-portable.zip"], "sha256": "$(sha TailremoteGameStream-windows-x64-portable.zip)" },
+              "android-tv": { "version": "${VERSION}", "versionCode": ${GITHUB_RUN_NUMBER}, "url": "${base}/TailremoteGameStream-tv.apk", "sha256": "$(sha TailremoteGameStream-tv.apk)" }
+            }
+          }
+          JSON
+          python3 -m json.tool dist/latest.json
+
       - name: Publish to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -172,15 +200,19 @@ jobs:
           cp WINDOWS-GAMING-TEST-GUIDE.md dist/
           ls -la dist
           short="${GITHUB_SHA::7}"
+          notes="Tailremote Game Stream ${VERSION}, built from ${GITHUB_REF_NAME} at ${short}.
+
+          - Windows host: TailremoteGameStream-windows-x64-setup.exe (installer) or -portable.zip
+          - Google TV / Android TV: TailremoteGameStream-tv.apk (sideload once; later versions update from inside the app)
+          - Setup and testing: WINDOWS-GAMING-TEST-GUIDE.md
+
+          Unsigned test build: Windows SmartScreen will warn (More info, then Run anyway)."
+          # The rolling "latest" release is what the in-app updaters read.
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest dist/* --target "$GITHUB_SHA" --latest \
+            --title "Tailremote Game Stream ${VERSION} (latest build)" --notes "$notes"
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            tag="$GITHUB_REF_NAME"
-            gh release delete "$tag" --yes 2>/dev/null || true
-            gh release create "$tag" dist/* --title "Tailremote Game Stream $tag" \
-              --notes "Windows host installer and portable zip, Google TV app and the test guide. Built from ${short}."
-          else
-            tag="latest"
-            gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
-            gh release create "$tag" dist/* --prerelease --target "$GITHUB_SHA" \
-              --title "Latest build (${GITHUB_REF_NAME} ${short})" \
-              --notes "Automatic build of ${GITHUB_REF_NAME} at ${short} (host version ${VERSION}). Unsigned test build: Windows SmartScreen will warn (More info -> Run anyway), and the TV app is sideloaded. See WINDOWS-GAMING-TEST-GUIDE.md."
+            gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
+            gh release create "$GITHUB_REF_NAME" dist/* --latest=false \
+              --title "Tailremote Game Stream ${GITHUB_REF_NAME}" --notes "$notes"
           fi
