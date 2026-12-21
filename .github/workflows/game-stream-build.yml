@@ -247,7 +247,7 @@ jobs:
     # a long time): the previous release's Mac files are carried over, and
     # publish-mac swaps in the new ones when they're ready. A failed Linux
     # build is carried over the same way.
-    if: ${{ always() && needs.windows.result == 'success' && needs.android-tv.result == 'success' && needs.web-tests.result == 'success' }}
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.android-tv.result == 'success' && needs.web-tests.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -351,7 +351,7 @@ jobs:
   publish-mac:
     name: Add the Mac app to the release
     needs: [windows, desktop-mac, publish]
-    if: ${{ always() && needs.desktop-mac.result == 'success' && needs.publish.result == 'success' }}
+    if: ${{ !cancelled() && needs.desktop-mac.result == 'success' && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
