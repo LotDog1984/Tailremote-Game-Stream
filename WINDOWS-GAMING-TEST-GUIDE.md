@@ -10,13 +10,10 @@ game mouse, Game mode, high refresh rates) and
 
 ## 1. Get the Windows build
 
-**Option A: GitHub Actions (no tools needed).**
-1. In your fork on GitHub, open **Actions** and enable workflows if GitHub
-   asks (forks start with Actions turned off).
-2. Open **Build Windows (Unsigned)**, click **Run workflow**, pick the
-   game streaming branch, and wait for it to finish (about 10-15 minutes).
-3. Download the `windows-x64-unsigned-packages` artifact. It contains
-   `TailRemote-<version>-windows-x64-setup.exe` and a portable `.zip`.
+**Option A: download the release (no tools needed).**
+Open the [latest release](https://github.com/LotDog1984/Tailremote-Game-Stream/releases/latest) and download
+`TailremoteGameStream-windows-x64-setup.exe` (or the portable `.zip`). Every
+push to `main` builds a new release with GitHub Actions.
 
 **Option B: build on the PC.**
 1. Install Git, CMake 3.24+, Python 3, Node.js, and Visual Studio 2022 Build
@@ -34,8 +31,10 @@ game mouse, Game mode, high refresh rates) and
 
 The build is unsigned, so Windows SmartScreen will warn: choose **More info →
 Run anyway**. If the official TailRemote is installed, this build replaces it.
-Decline TailRemote update prompts while testing, or the official release will
-replace this build.
+Update prompts in this build come from this repository's releases, not from
+the official TailRemote: when a newer build is out, an update notice appears
+and the update installs only when you click it (the download is checked
+against its SHA-256 first).
 
 ## 2. Install the host pieces
 

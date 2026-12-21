@@ -6,16 +6,29 @@ where they appear as Xbox 360 controllers.
 
 ## Install
 
-1. Get `app-debug.apk` from the **Build Android TV app** workflow run in
-   GitHub Actions (artifact `TailRemoteTV-debug-apk`), or build it yourself:
-   `gradle -p android-tv assembleDebug` with JDK 17 and the Android SDK.
+1. Download `TailremoteGameStream-tv.apk` from the
+   [latest release](https://github.com/LotDog1984/Tailremote-Game-Stream/releases/latest) (direct link for the Downloader app:
+   `https://github.com/LotDog1984/Tailremote-Game-Stream/releases/download/latest/TailremoteGameStream-tv.apk`), or build it yourself:
+   `gradle -p android-tv assembleRelease` with JDK 17 and the Android SDK.
 2. On the TV: Settings → System → About → click **Android TV OS build** seven
    times to enable Developer options, then turn on **USB debugging** /
    **Network debugging**.
 3. From a computer on the same network:
-   `adb connect <tv-ip>:5555` then `adb install app-debug.apk`.
+   `adb connect <tv-ip>:5555` then `adb install TailremoteGameStream-tv.apk`.
    (Alternatively, use a sideloading app such as "Send files to TV" or
    "Downloader".)
+
+## Updates
+
+On launch the app checks the repository's latest release. If a newer build is
+out it asks first; on **Install** it downloads the APK over HTTPS, checks its
+SHA-256, and hands it to Android, which asks you to confirm. The first time,
+Android asks you to allow this app to install unknown apps.
+
+Release APKs are signed with the key in `keystore/` (a public test key) unless
+the repository secrets `TV_KEYSTORE_BASE64`, `TV_KEYSTORE_PASSWORD`,
+`TV_KEY_ALIAS` and `TV_KEY_PASSWORD` are set. Updates only install over an app
+signed with the same key, so if you switch keys, uninstall the app once.
 
 ## Use
 

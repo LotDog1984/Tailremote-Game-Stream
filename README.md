@@ -45,10 +45,28 @@ It is built on [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis O
 
 ## Quick start
 
-1. **Build or download the Windows host.** In this repository, open **Actions**, run **Build Windows (Unsigned)** on the `game-streaming` branch, and download the installer. To build it yourself, see the [test guide](WINDOWS-GAMING-TEST-GUIDE.md#1-get-the-windows-build).
+1. **Download the Windows host** from the [latest release](https://github.com/LotDog1984/Tailremote-Game-Stream/releases/latest): `TailremoteGameStream-windows-x64-setup.exe` (installer) or the portable `.zip`. GitHub Actions builds a new release on every push to `main`. To build it yourself, see the [test guide](WINDOWS-GAMING-TEST-GUIDE.md#1-get-the-windows-build).
 2. **Install it on the gaming PC.** For controllers, also install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases).
 3. **Add your games** with `tailremote apps` (optional).
 4. **Connect.** At home, use the LAN / VPN link. Anywhere else, use the Tailscale HTTPS address (`https://<pc>.<tailnet>.ts.net:7443`). Open it in a browser or in the Google TV app.
+
+For Google TV, install `TailremoteGameStream-tv.apk` from the same release (see [android-tv/README.md](android-tv/README.md)).
+
+### Updates
+
+Both the Windows host and the TV app check this repository's latest release.
+The host shows an update notice and installs only when you click it; the TV
+app asks on launch and Android asks you to confirm the install. Downloads are
+HTTPS only and are checked against the SHA-256 in `latest.json` before they
+are used. Nothing updates silently.
+
+Limits: the Windows build is unsigned, so SmartScreen warns on first run. The
+TV APK is signed with a public test key in `android-tv/keystore/`; for your
+own private key, add the repository secrets `TV_KEYSTORE_BASE64`,
+`TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS` and `TV_KEY_PASSWORD` (switching keys
+means uninstalling the TV app once). There is no Mac or Linux host build,
+because the game features (capture, encoders, virtual controllers) are
+Windows only; Mac and Linux connect as browser viewers.
 
 The full walkthrough and test checklist are in [WINDOWS-GAMING-TEST-GUIDE.md](WINDOWS-GAMING-TEST-GUIDE.md).
 
