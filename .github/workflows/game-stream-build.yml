@@ -146,19 +146,9 @@ jobs:
           path: out/TailremoteGameStream-tv.apk
           if-no-files-found: error
 
-  desktop:
-    name: Desktop client (${{ matrix.name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS
-            os: macos-latest
-            build: npx electron-builder --mac dmg zip --arm64 --x64 --publish never
-          - name: Linux
-            os: ubuntu-latest
-            build: npx electron-builder --linux AppImage deb --x64 --publish never
-    runs-on: ${{ matrix.os }}
+  desktop-linux:
+    name: Desktop client (Linux)
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: desktop-client
@@ -185,7 +175,7 @@ jobs:
           set -euo pipefail
           if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="3.0.$GITHUB_RUN_NUMBER"; fi
           npm pkg set version="$v"
-          ${{ matrix.build }}
+          npx electron-builder --linux AppImage deb --x64 --publish never
           mkdir -p ../out
           cp dist/TailremoteGameStream-mac-*.dmg dist/TailremoteGameStream-mac-*.zip ../out/ 2>/dev/null || true
           cp dist/TailremoteGameStream-linux-*.AppImage dist/TailremoteGameStream-linux-*.deb ../out/ 2>/dev/null || true
@@ -195,7 +185,50 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: desktop-${{ matrix.name }}
+          name: desktop-Linux
+          path: out/*
+          if-no-files-found: error
+
+  desktop-mac:
+    name: Desktop client (macOS)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: desktop-client
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
+
+      # Unsigned: macOS builds are ad-hoc signed (identity "-") so they run on
+      # Apple Silicon; Gatekeeper still asks once (see the guide).
+      - name: Build
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="3.0.$GITHUB_RUN_NUMBER"; fi
+          npm pkg set version="$v"
+          npx electron-builder --mac dmg zip --arm64 --x64 --publish never
+          mkdir -p ../out
+          cp dist/TailremoteGameStream-mac-*.dmg dist/TailremoteGameStream-mac-*.zip ../out/ 2>/dev/null || true
+          cp dist/TailremoteGameStream-linux-*.AppImage dist/TailremoteGameStream-linux-*.deb ../out/ 2>/dev/null || true
+          ls -la ../out
+          test -n "$(ls ../out)"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-macOS
           path: out/*
           if-no-files-found: error
 
@@ -209,10 +242,11 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [windows, android-tv, desktop, web-tests]
-    # Publish even if a desktop client build failed or never got a runner
-    # (macOS runners sometimes queue for a long time); the previous release's
-    # files for that platform are carried over.
+    needs: [windows, android-tv, desktop-linux, web-tests]
+    # Publishes without waiting for the Mac build (macOS runners can queue for
+    # a long time): the previous release's Mac files are carried over, and
+    # publish-mac swaps in the new ones when they're ready. A failed Linux
+    # build is carried over the same way.
     if: ${{ always() && needs.windows.result == 'success' && needs.android-tv.result == 'success' && needs.web-tests.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -245,7 +279,6 @@ jobs:
       - name: Write latest.json for the in-app updaters
         env:
           VERSION: ${{ needs.windows.outputs.version }}
-          FRESH_DESKTOP: ${{ needs.desktop.result }}
         shell: bash
         run: |
           set -euo pipefail
@@ -313,4 +346,45 @@ jobs:
             gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
             gh release create "$GITHUB_REF_NAME" dist/* --latest=false \
               --title "Tailremote Game Stream ${GITHUB_REF_NAME}" --notes "$notes"
+          fi
+
+  publish-mac:
+    name: Add the Mac app to the release
+    needs: [windows, desktop-mac, publish]
+    if: ${{ always() && needs.desktop-mac.result == 'success' && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the Mac build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: desktop-macOS
+          path: mac
+
+      - name: Upload it and update latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download latest -R "$GITHUB_REPOSITORY" -p latest.json -D cur
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/latest"
+          path = pathlib.Path("cur/latest.json")
+          doc = json.loads(path.read_text())
+          for key, name in {"mac-arm64": "TailremoteGameStream-mac-arm64.zip", "mac-x64": "TailremoteGameStream-mac-x64.zip"}.items():
+              digest = hashlib.sha256(pathlib.Path("mac", name).read_bytes()).hexdigest()
+              doc["platforms"][key] = {"version": os.environ["VERSION"], "url": f"{base}/{name}", "sha256": digest}
+          path.write_text(json.dumps(doc, indent=2) + "\n")
+          print(json.dumps(doc, indent=2))
+          PY
+          # Files first, then latest.json, so the updater never sees a checksum
+          # for a file that isn't there yet.
+          gh release upload latest -R "$GITHUB_REPOSITORY" --clobber mac/*
+          gh release upload latest -R "$GITHUB_REPOSITORY" --clobber cur/latest.json
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber mac/* cur/latest.json
           fi
