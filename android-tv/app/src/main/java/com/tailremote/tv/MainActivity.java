@@ -42,12 +42,26 @@ public final class MainActivity extends Activity {
 
     private final GamepadBridge gamepads = new GamepadBridge();
     private WebView web;
+    private HostDiscovery discovery;
     private long lastBackAt;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        gamepads.setListener(new GamepadBridge.Listener() {
+            @Override
+            public void onMenuCombo() {
+                runOnUiThread(() -> {
+                    if (web != null) web.evaluateJavascript("window.tailremoteTv && window.tailremoteTv.menu()", null);
+                });
+            }
+
+            @Override
+            public void onChangeHost() {
+                runOnUiThread(() -> showSetup(prefs().getString(KEY_URL, "")));
+            }
+        });
         final String url = prefs().getString(KEY_URL, "");
         if (url.isEmpty()) showSetup(null);
         else showViewer(url);
@@ -61,43 +75,142 @@ public final class MainActivity extends Activity {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
     }
 
+    private static final String KEY_RECENT = "recentHosts";
+    private static final int MAX_RECENT = 5;
+
+    /** A large button with a clear focus highlight, for use with a remote's D-pad. */
+    private Button tvButton(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        b.setTextColor(Color.WHITE);
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setPadding(dp(24), dp(14), dp(24), dp(14));
+        b.setFocusable(true);
+        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
+        normal.setCornerRadius(dp(14));
+        normal.setColor(Color.rgb(31, 41, 55));
+        normal.setStroke(dp(2), Color.rgb(55, 65, 81));
+        android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
+        focused.setCornerRadius(dp(14));
+        focused.setColor(Color.rgb(30, 58, 138));
+        focused.setStroke(dp(3), Color.rgb(96, 165, 250));
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_focused}, focused);
+        bg.addState(new int[]{android.R.attr.state_pressed}, focused);
+        bg.addState(new int[]{}, normal);
+        b.setBackground(bg);
+        b.setOnFocusChangeListener((v, has) -> v.animate().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f).setDuration(120).start());
+        return b;
+    }
+
+    private TextView heading(int text) {
+        TextView h = new TextView(this);
+        h.setText(text);
+        h.setTextColor(Color.rgb(148, 163, 184));
+        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        h.setPadding(0, dp(20), 0, dp(8));
+        return h;
+    }
+
+    private LinearLayout.LayoutParams rowParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(640), LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.bottomMargin = dp(10);
+        return p;
+    }
+
+    private java.util.List<String> recentHosts() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String line : prefs().getString(KEY_RECENT, "").split("\n")) {
+            if (!line.trim().isEmpty() && !out.contains(line.trim())) out.add(line.trim());
+        }
+        String last = prefs().getString(KEY_URL, "");
+        if (!last.isEmpty() && !out.contains(last)) out.add(0, last);
+        return out;
+    }
+
+    private void connectTo(String url) {
+        java.util.List<String> recent = recentHosts();
+        recent.remove(url);
+        recent.add(0, url);
+        while (recent.size() > MAX_RECENT) recent.remove(recent.size() - 1);
+        prefs().edit().putString(KEY_URL, url).putString(KEY_RECENT, String.join("\n", recent)).apply();
+        showViewer(url);
+    }
+
     private void showSetup(String current) {
         destroyWeb();
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setBackgroundColor(Color.rgb(17, 24, 39));
+        scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(dp(64), dp(32), dp(64), dp(32));
-        root.setBackgroundColor(Color.rgb(17, 24, 39));
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(64), dp(40), dp(64), dp(40));
+        scroll.addView(root);
 
         TextView title = new TextView(this);
         title.setText(R.string.setup_title);
         title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
         root.addView(title);
 
+        // PCs found on this network: pick one with the D-pad and OK, no typing needed.
+        root.addView(heading(R.string.setup_found));
+        final LinearLayout found = new LinearLayout(this);
+        found.setOrientation(LinearLayout.VERTICAL);
+        root.addView(found);
+        final TextView searching = new TextView(this);
+        searching.setText(R.string.setup_searching);
+        searching.setTextColor(Color.rgb(203, 213, 225));
+        searching.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        found.addView(searching);
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        discovery = new HostDiscovery(this, (name, url) -> {
+            if (!seen.add(url)) return;
+            if (searching.getParent() != null) found.removeView(searching);
+            Button b = tvButton(name + "\n" + url);
+            b.setOnClickListener(v -> connectTo(url));
+            found.addView(b, rowParams());
+            if (getCurrentFocus() == null || getCurrentFocus() instanceof EditText) b.requestFocus();
+        });
+        discovery.start();
+
+        java.util.List<String> recent = recentHosts();
+        Button firstRecent = null;
+        if (!recent.isEmpty()) {
+            root.addView(heading(R.string.setup_recent));
+            for (String url : recent) {
+                Button b = tvButton(url);
+                b.setOnClickListener(v -> connectTo(url));
+                root.addView(b, rowParams());
+                if (firstRecent == null) firstRecent = b;
+            }
+        }
+
+        root.addView(heading(R.string.setup_manual));
         TextView hint = new TextView(this);
         hint.setText(R.string.setup_hint);
         hint.setTextColor(Color.rgb(203, 213, 225));
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        hint.setPadding(0, dp(12), 0, dp(20));
-        root.addView(hint);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        hint.setPadding(0, 0, 0, dp(10));
+        root.addView(hint, rowParams());
 
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setImeOptions(EditorInfo.IME_ACTION_GO);
         input.setTextColor(Color.WHITE);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         input.setHintTextColor(Color.GRAY);
         input.setHint("https://my-pc.tail1234.ts.net:7443");
         if (current != null) input.setText(current);
-        root.addView(input, new LinearLayout.LayoutParams(dp(640), LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(input, rowParams());
 
-        Button connect = new Button(this);
-        connect.setText(R.string.setup_connect);
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        buttonParams.topMargin = dp(16);
-        root.addView(connect, buttonParams);
+        Button connect = tvButton(getString(R.string.setup_connect));
+        connect.setGravity(Gravity.CENTER);
+        root.addView(connect, rowParams());
 
         final Runnable submit = () -> {
             String value = input.getText().toString().trim();
@@ -105,16 +218,16 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this, R.string.setup_invalid, Toast.LENGTH_LONG).show();
                 return;
             }
-            prefs().edit().putString(KEY_URL, value).apply();
-            showViewer(value);
+            connectTo(value);
         };
         connect.setOnClickListener(v -> submit.run());
         input.setOnEditorActionListener((v, actionId, event) -> {
             submit.run();
             return true;
         });
-        setContentView(root);
-        input.requestFocus();
+        setContentView(scroll);
+        if (firstRecent != null) firstRecent.requestFocus();
+        else input.requestFocus();
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -157,6 +270,10 @@ public final class MainActivity extends Activity {
     }
 
     private void destroyWeb() {
+        if (discovery != null) {
+            discovery.stop();
+            discovery = null;
+        }
         if (web == null) return;
         web.stopLoading();
         web.destroy();
@@ -184,13 +301,21 @@ public final class MainActivity extends Activity {
         if (web != null && gamepads.onKeyEvent(event)) return true;
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && web != null) {
             if (event.getAction() == KeyEvent.ACTION_UP) {
-                final long now = SystemClock.uptimeMillis();
-                if (now - lastBackAt < BACK_TWICE_MS) {
-                    showSetup(prefs().getString(KEY_URL, ""));
-                } else {
-                    lastBackAt = now;
-                    Toast.makeText(this, R.string.exit_hint, Toast.LENGTH_SHORT).show();
-                }
+                // The page handles Back first: it opens its menu during a stream and
+                // closes menus and settings. Only on the app list does Back leave.
+                final WebView page = web;
+                page.evaluateJavascript(
+                        "(function(){try{return window.tailremoteTv&&window.tailremoteTv.back()?1:0}catch(e){return 0}})()",
+                        result -> {
+                            if (page != web || "1".equals(result)) return;
+                            final long now = SystemClock.uptimeMillis();
+                            if (now - lastBackAt < BACK_TWICE_MS) {
+                                showSetup(prefs().getString(KEY_URL, ""));
+                            } else {
+                                lastBackAt = now;
+                                Toast.makeText(this, R.string.exit_hint, Toast.LENGTH_SHORT).show();
+                            }
+                        });
             }
             return true;
         }

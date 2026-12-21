@@ -19,13 +19,28 @@ where they appear as Xbox 360 controllers.
 
 ## Use
 
-- First launch asks for the PC's address:
+Everything works with the TV remote (D-pad, OK, Back); no mouse or keyboard
+is needed.
+
+- **Pick your PC.** The first screen lists TailRemote PCs found on the home
+  network (the PC needs LAN / VPN mode or Tailscale turned on), then recent
+  PCs. Highlight one and press OK. You can still type an address:
   - Tailscale: `https://<pc-name>.<tailnet>.ts.net:7443` (the TV must be signed
     in to Tailscale; the Tailscale Android TV app works on Google TV).
   - LAN / VPN mode: the `http://<pc-ip>:7444/t/<code>` link shown in TailRemote
-    on the PC.
+    on the PC. A PC found on the network without the code asks for the
+    passcode once.
+- **Pick an app.** If apps are set up on the PC (`tailremote apps`), the app
+  list opens: Desktop first, then your games. Move with the D-pad (or a
+  controller's D-pad / stick), press OK (or A). When the game closes, you are
+  back on the list.
+- **During a stream** the remote's D-pad and OK reach the PC as arrow keys and
+  Enter. Press **Back** for the TailRemote menu: Resume, Apps, Stream settings
+  (codec, frame rate, bitrate, HDR, Game mode), Disconnect, Change PC. On a
+  controller, press **Select + Start** (View + Menu) together for the same
+  menu. Back again closes the menu.
+- On the app list, press Back twice to change PC.
 - Pair controllers with the TV as usual. Up to four are forwarded, with rumble.
-- Press **Back** twice on the remote to change the PC address.
 
 ## Notes
 

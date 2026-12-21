@@ -39,6 +39,18 @@ final class GamepadBridge {
     private final Object lock = new Object();
     private final SparseArray<Pad> pads = new SparseArray<>();
 
+    /** Hooks the activity sets: Select + Start opens the viewer's menu; the page can ask to change PC. */
+    interface Listener {
+        void onMenuCombo();
+        void onChangeHost();
+    }
+
+    private volatile Listener listener;
+
+    void setListener(Listener l) {
+        listener = l;
+    }
+
     static boolean isGamepad(InputDevice device) {
         if (device == null || device.isVirtual()) return false;
         final int sources = device.getSources();
@@ -101,6 +113,13 @@ final class GamepadBridge {
             if (button >= 12 && button <= 15 && pad.dpadFromHat) return true;
             final boolean down = event.getAction() != KeyEvent.ACTION_UP;
             pad.buttons[button] = down ? 1f : 0f;
+            // Select + Start (View + Menu) together opens the viewer's menu, like Back on a remote.
+            final boolean combo = down && event.getRepeatCount() == 0 && (button == 8 || button == 9)
+                    && pad.buttons[8] > 0f && pad.buttons[9] > 0f;
+            if (combo && listener != null) {
+                final Listener l = listener;
+                l.onMenuCombo();
+            }
         }
         return true;
     }
@@ -183,6 +202,13 @@ final class GamepadBridge {
             out.append(']');
         }
         return out.toString();
+    }
+
+    /** The page's "Change PC" menu item. */
+    @JavascriptInterface
+    public void changeHost() {
+        final Listener l = listener;
+        if (l != null) l.onChangeHost();
     }
 
     /** Plays host rumble (0..1 per motor) on the controller in the given slot. */
