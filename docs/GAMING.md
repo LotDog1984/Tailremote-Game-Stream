@@ -73,7 +73,8 @@ The stream panel's Bitrate slider is Auto (bandwidth estimation up to
 ## Resolution
 
 The stream panel's **Stream resolution** is Auto (fit the viewer's screen),
-720p, 1080p, 1440p, 4K or Native. Presets are sent as `maxWidth`/`maxHeight`
+Match this screen (device pixels, the default on touch devices; it reconnects
+when rotation or fullscreen changes the size), 720p, 1080p, 1440p, 4K or Native. Presets are sent as `maxWidth`/`maxHeight`
 in the offer, so the host scales down before encoding; Native sends no cap.
 Data Saver still caps at 1080p. Changing it reconnects. The PC's own display
 mode is set separately in the Display panel (Host resolution, Match my

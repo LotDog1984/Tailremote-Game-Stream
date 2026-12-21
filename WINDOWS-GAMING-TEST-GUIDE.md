@@ -128,7 +128,11 @@ Then in the viewer:
   Wi-Fi. It applies to the running stream without reconnecting. The stream
   still drops below it if the network is congested.
 - **Stream resolution** (stream panel): **Auto** fits the stream to the
-  viewer's screen. **720p**, **1080p**, **1440p** and **4K** cap it (the PC
+  viewer's screen. **Match this screen** (the default on phones and tablets)
+  streams at the device's own pixel resolution and follows it when you rotate
+  the phone or go fullscreen; the PC's picture keeps its shape inside that, so
+  for a picture that fills a phone, also use **Match my screen** or a virtual
+  display below. **720p**, **1080p**, **1440p** and **4K** cap it (the PC
   scales the picture down before encoding, so lower is lighter on bitrate and
   faster to encode). **Native** always sends the PC's full resolution. The
   stream reconnects for a second when you change it. This doesn't change the
@@ -184,6 +188,9 @@ down one codec by itself and shows a notice.
       game (not Steam) closes. **Quit** on the list closes the game.
 - [ ] **Bitrate:** set 10 Mbps, then 80 Mbps, while streaming. The HUD's
       bitrate follows within a few seconds without a reconnect.
+- [ ] **Phone:** open the viewer on a phone. Stream resolution shows
+      **Match this screen**; rotate the phone and the stream reconnects at
+      the new size within about a second.
 - [ ] **Resolution:** set Stream resolution to 720p, then 4K/Native. The
       HUD's resolution follows after a short reconnect. In the Display panel,
       **Match my screen** changes the PC's display mode and **Restore** puts it

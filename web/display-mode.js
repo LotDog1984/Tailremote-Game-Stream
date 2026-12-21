@@ -98,7 +98,22 @@ export const RESOLUTION_PRESETS = {
   '1440p': [2560, 1440],
   '2160p': [3840, 2160],
 };
-export const RESOLUTION_CHOICES = ['auto', '720p', '1080p', '1440p', '2160p', 'native'];
+export const RESOLUTION_CHOICES = ['auto', 'screen', '720p', '1080p', '1440p', '2160p', 'native'];
+
+// This device's screen in physical pixels, in its current orientation (even
+// numbers, as encoders need). Used by 'screen' (Match this screen).
+export function screenPixelSize() {
+  const { width, height } = viewerScreenSize();
+  const dpr = Math.max(1, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
+  const w = Math.floor(Math.round(width * dpr) / 2) * 2;
+  const h = Math.floor(Math.round(height * dpr) / 2) * 2;
+  return w >= 320 && h >= 240 ? { width: w, height: h } : null;
+}
+
+// Phones and tablets match their own screen by default; other viewers fit it ('auto').
+export function defaultResolution(touchViewer) {
+  return touchViewer ? 'screen' : 'auto';
+}
 
 export function normalizeResolution(value) {
   return RESOLUTION_CHOICES.includes(value) ? value : 'auto';
@@ -108,6 +123,19 @@ export function normalizeResolution(value) {
 // host's full resolution. Data Saver still caps at 1080p.
 export function resolveOfferMaxSize(touchViewer, display = null, dataSaver = false, resolution = 'auto') {
   if (resolution === 'native' && !dataSaver) return null;
+  if (resolution === 'screen') {
+    const px = screenPixelSize();
+    if (px) {
+      // The host keeps its aspect ratio inside this box; Data Saver still caps at 1080p.
+      let { width: w, height: h } = px;
+      if (dataSaver) {
+        const scale = Math.min(1, 1920 / Math.max(w, h), 1080 / Math.min(w, h));
+        w = Math.floor((w * scale) / 2) * 2;
+        h = Math.floor((h * scale) / 2) * 2;
+      }
+      return { maxWidth: w, maxHeight: h };
+    }
+  }
   const preset = RESOLUTION_PRESETS[resolution];
   if (preset) {
     const hostW = Number(display?.pixelWidth ?? display?.width) || 0;

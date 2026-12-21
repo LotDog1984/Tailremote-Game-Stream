@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { createAppPicker } from './apps.js';
 import { installTvMode, isTvApp } from './tv.js';
 import { setAudioOffer } from './codec.js';
-import { normalizeResolution, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { defaultResolution, normalizeResolution, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
@@ -283,9 +283,23 @@ function startViewer() {
       input?.releaseAll?.();
     }
   });
+  // With "Match this screen", follow rotation and fullscreen changes: once the
+  // screen settles, reconnect if the stream size no longer fits it.
+  let resolutionFollowTimer = 0;
+  const followScreenResolution = () => {
+    clearTimeout(resolutionFollowTimer);
+    resolutionFollowTimer = setTimeout(() => {
+      const cur = getCurrent();
+      if (!prefs || prefs.resolution !== 'screen' || !display || !cur?.id || overlay.hostUpdating) return;
+      if (cur.pc?.connectionState !== 'connected') return;
+      const next = resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver), prefs.resolution);
+      if (!sameOfferMaxSize(cur.offerMaxSize, next)) session.connect();
+    }, 700);
+  };
   const onViewportChange = () => {
     syncFullscreenButton();
     refreshBadges();
+    followScreenResolution();
   };
   window.addEventListener('resize', onViewportChange);
   screen?.orientation?.addEventListener?.('change', onViewportChange);
@@ -451,7 +465,7 @@ function startViewer() {
     prefs.gameMode = Boolean(prefs.gameMode);
     if (prefs.fpsCap !== 'auto' && !Number.isInteger(prefs.fpsCap)) prefs.fpsCap = 'auto';
     if (prefs.bitrate !== 'auto' && !(Number.isInteger(prefs.bitrate) && prefs.bitrate >= 1 && prefs.bitrate <= 150)) prefs.bitrate = 'auto';
-    prefs.resolution = normalizeResolution(prefs.resolution);
+    prefs.resolution = normalizeResolution(saved.resolution ?? defaultResolution(touchViewer));
     prefs.fps = streamMode(prefs).fps;
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';

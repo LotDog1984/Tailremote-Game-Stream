@@ -32,3 +32,26 @@ test('auto keeps the old fit-to-screen behaviour', () => {
   assert.equal(normalizeResolution('8k'), 'auto');
   assert.equal(normalizeResolution(undefined), 'auto');
 });
+
+test('Match this screen uses the device pixels in the current orientation', () => {
+  const saved = { screen: globalThis.screen, window: globalThis.window };
+  try {
+    globalThis.window = { devicePixelRatio: 3, innerWidth: 390, innerHeight: 844 };
+    globalThis.screen = { width: 390, height: 844, orientation: { type: 'portrait-primary' } };
+    assert.deepEqual(resolveOfferMaxSize(true, landscape, false, 'screen'), { maxWidth: 1170, maxHeight: 2532 });
+    globalThis.screen = { width: 390, height: 844, orientation: { type: 'landscape-primary' } };
+    assert.deepEqual(resolveOfferMaxSize(true, landscape, false, 'screen'), { maxWidth: 2532, maxHeight: 1170 });
+    const saver = resolveOfferMaxSize(true, landscape, true, 'screen');
+    assert.ok(saver.maxWidth <= 1920 && saver.maxHeight <= 1080, JSON.stringify(saver));
+  } finally {
+    globalThis.screen = saved.screen;
+    globalThis.window = saved.window;
+  }
+});
+
+test('phones default to Match this screen', async () => {
+  const { defaultResolution } = await import('../web/display-mode.js');
+  assert.equal(defaultResolution(true), 'screen');
+  assert.equal(defaultResolution(false), 'auto');
+  assert.equal(normalizeResolution('screen'), 'screen');
+});
