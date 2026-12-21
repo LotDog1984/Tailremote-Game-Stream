@@ -205,7 +205,13 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                 unsigned long parsed = std::strtoul(authority.c_str() + colon + 1, nullptr, 10);
                 if (parsed > 0 && parsed <= 65535) servePort = static_cast<uint16_t>(parsed);
             }
-            directMdns.start(deviceName(), {}, servePort, {}, "https://" + authority);
+            std::string lanUrl;
+            if (directOn && directServer && boundDirectPort > 0) {
+                auto ifaces = listDirectInterfaces();
+                if (!ifaces.empty() && !ifaces.front().address.empty())
+                    lanUrl = "http://" + ifaces.front().address + ":" + std::to_string(boundDirectPort) + "/";
+            }
+            directMdns.start(deviceName(), {}, servePort, {}, "https://" + authority, lanUrl);
             return;
         }
         if (directOn && directServer && boundDirectPort > 0) {

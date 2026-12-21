@@ -7,7 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const updater = require('../updater');
 const { normalizeHostUrl, createStore } = require('../store');
-const { urlFor } = require('../discovery');
+const { urlFor, lanUrlFor } = require('../discovery');
 
 const sha = 'a'.repeat(64);
 const url = updater.DOWNLOAD_PREFIX + 'latest/TailremoteGameStream-mac-arm64.zip';
@@ -69,6 +69,9 @@ test('recent PCs are remembered newest first, without duplicates', () => {
 
 test('discovered hosts become viewer URLs', () => {
   assert.equal(urlFor({ txt: { url: 'https://pc.ts.net:7453/' } }), 'https://pc.ts.net:7453/');
+  assert.equal(lanUrlFor({ txt: { url: 'https://pc.ts.net:7453/', lan: 'http://192.168.1.5:7454/' } }), 'http://192.168.1.5:7454/');
+  assert.equal(lanUrlFor({ txt: { url: 'https://pc.ts.net:7453/' } }), null);
+  assert.equal(lanUrlFor({ txt: { lan: 'javascript:alert(1)' } }), null);
   assert.equal(urlFor({ txt: {}, addresses: ['fe80::1', '192.168.1.5'], port: 7454 }), 'http://192.168.1.5:7454/');
   assert.equal(urlFor({ txt: { scheme: 'https', host: 'pc', port: '7453' }, port: 1 }), 'https://pc:7453/');
 });

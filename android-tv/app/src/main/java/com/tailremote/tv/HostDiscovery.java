@@ -91,8 +91,14 @@ final class HostDiscovery {
                 main.post(() -> {
                     resolving = false;
                     if (running) {
+                        // Home network address first: it works without Tailscale on this device.
+                        final String lan = lanUrlFor(info);
                         final String url = urlFor(info);
-                        if (url != null) listener.onHostFound(nameFor(info), url);
+                        if (lan != null) listener.onHostFound(nameFor(info) + " · home network", lan);
+                        if (url != null) {
+                            final boolean tailscale = url.startsWith("https://");
+                            listener.onHostFound(nameFor(info) + (tailscale ? " · Tailscale" : ""), url);
+                        }
                     }
                     resolveNext();
                 });
@@ -109,6 +115,12 @@ final class HostDiscovery {
     private static String nameFor(NsdServiceInfo info) {
         final String name = txt(info, "name");
         return name.isEmpty() ? info.getServiceName() : name;
+    }
+
+    /** The PC's LAN address, sent next to its Tailscale address when LAN mode is on. */
+    static String lanUrlFor(NsdServiceInfo info) {
+        final String lan = txt(info, "lan");
+        return lan.startsWith("http://") ? lan : null;
     }
 
     @SuppressWarnings("deprecation")

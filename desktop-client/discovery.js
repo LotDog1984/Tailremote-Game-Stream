@@ -20,6 +20,12 @@ function urlFor(service) {
   return `${scheme}://${host}:${port}/`;
 }
 
+// The PC's LAN address, sent next to its Tailscale address when LAN mode is on.
+function lanUrlFor(service) {
+  const lan = String((service.txt || {}).lan || '').trim();
+  return lan.startsWith('http://') ? lan : null;
+}
+
 function nameFor(service) {
   const txt = service.txt || {};
   return String(txt.name || '').trim() || service.name || 'PC';
@@ -36,13 +42,19 @@ function startDiscovery(onChange) {
   const emit = () => onChange([...hosts.values()]);
   const browser = bonjour.find({ type: 'tailremote-gs' });
   browser.on('up', (service) => {
+    const key = service.fqdn || service.name;
     const url = urlFor(service);
-    if (!url) return;
-    hosts.set(service.fqdn || service.name, { name: nameFor(service), url });
+    const lan = lanUrlFor(service);
+    if (!url && !lan) return;
+    if (url) hosts.set(key, { name: nameFor(service), url });
+    if (lan) hosts.set(key + '#lan', { name: `${nameFor(service)} (home network)`, url: lan });
     emit();
   });
   browser.on('down', (service) => {
-    if (hosts.delete(service.fqdn || service.name)) emit();
+    const key = service.fqdn || service.name;
+    const a = hosts.delete(key);
+    const b = hosts.delete(key + '#lan');
+    if (a || b) emit();
   });
   // Ask again now and then: hosts that start later answer the next query.
   const timer = setInterval(() => browser.update(), 10000);
@@ -55,4 +67,4 @@ function startDiscovery(onChange) {
   };
 }
 
-module.exports = { startDiscovery, urlFor, nameFor };
+module.exports = { startDiscovery, urlFor, lanUrlFor, nameFor };

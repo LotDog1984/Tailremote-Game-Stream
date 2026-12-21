@@ -252,6 +252,10 @@ int main() {
         const std::string serveUrl = "https://win-box.tail1234.ts.net:7453";
         auto tsProps = buildDirectMdnsTxtProperties("Workstation", "192.168.1.42", 7453, "https", serveUrl);
         CHECK(tsProps.size() == 3);
+        auto bothProps = buildDirectMdnsTxtProperties("Workstation", {}, 7453, {}, serveUrl, "http://192.168.1.42:7454/");
+        CHECK(bothProps.size() == 4);
+        CHECK(bothProps[2].first == "url" && bothProps[2].second == serveUrl);
+        CHECK(bothProps[3].first == "lan" && bothProps[3].second == "http://192.168.1.42:7454/");
         CHECK(tsProps[0].first == "name" && tsProps[0].second == "Workstation");
         CHECK(tsProps[1].first == "os" && tsProps[1].second == "Windows");
         CHECK(tsProps[2].first == "url" && tsProps[2].second == serveUrl);
