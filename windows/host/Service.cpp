@@ -18,14 +18,14 @@
 
 namespace tv {
 namespace {
-constexpr wchar_t kServiceName[] = L"TailRemote";
+constexpr wchar_t kServiceName[] = L"TailremoteGameStream";
 constexpr wchar_t kServiceDisplay[] = L"Tailremote Game Stream Remote Unlock Service";
 constexpr wchar_t kServiceDesc[] = L"Allows TailRemote to stream and unlock the Windows lock screen and UAC prompts.";
 constexpr wchar_t kServiceDeps[] = L"Tcpip\0";
 static_assert(sizeof(kServiceDeps) == 7 * sizeof(wchar_t));
-constexpr wchar_t kStopEventName[] = L"Global\\TailRemote.ServiceStop";
-constexpr wchar_t kSasEventName[] = L"Global\\TailRemote.SendSAS";
-constexpr wchar_t kServiceDiagKey[] = L"SOFTWARE\\TailRemote\\ServiceDiag";
+constexpr wchar_t kStopEventName[] = L"Global\\TailremoteGS.ServiceStop";
+constexpr wchar_t kSasEventName[] = L"Global\\TailremoteGS.SendSAS";
+constexpr wchar_t kServiceDiagKey[] = L"SOFTWARE\\TailremoteGameStream\\ServiceDiag";
 
 struct ScHandle {
     SC_HANDLE h = nullptr;
@@ -284,7 +284,7 @@ VOID WINAPI serviceMain(DWORD, LPWSTR*) {
 }
 
 void stopUserHost() {
-    if (HWND existing = FindWindowW(L"TailRemoteHost", nullptr)) {
+    if (HWND existing = FindWindowW(L"TailremoteGSHost", nullptr)) {
         PostMessageW(existing, WM_CLOSE, 0, 0);
         for (int i = 0; i < 30 && IsWindow(existing); ++i) Sleep(100);
     }
@@ -622,7 +622,7 @@ ServiceStartResult ensureServiceRunning(bool allowElevation, const std::atomic_b
         return {ServiceStartStatus::NotManaged, ""};
     }
 
-    WinHandle startGuard{CreateMutexW(nullptr, FALSE, L"Local\\TailRemote.ServiceStart")};
+    WinHandle startGuard{CreateMutexW(nullptr, FALSE, L"Local\\TailremoteGS.ServiceStart")};
     ScopedMutexLock startLock;
     if (startGuard && !startLock.acquire(startGuard, 25000, cancel)) {
         if (isCancelled(cancel)) return {ServiceStartStatus::Cancelled, ""};

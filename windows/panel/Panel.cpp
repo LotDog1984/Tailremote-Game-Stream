@@ -447,8 +447,8 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
         startupShowVddGuide = true;
 
     std::wstring mutexName = panel::isIsolated()
-        ? (L"Local\\TailRemote.NativePanel." + std::to_wstring(panel::apiPort()))
-        : L"Local\\TailRemote.NativePanel";
+        ? (L"Local\\TailremoteGS.NativePanel." + std::to_wstring(panel::apiPort()))
+        : L"Local\\TailremoteGS.NativePanel";
     HANDLE mutex = CreateMutexW(nullptr, FALSE, mutexName.c_str());
     if (!mutex)
         return 1;
@@ -491,7 +491,7 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
     RECT work{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     auto w = CreateWindowExW(
-        0, mainClass, L"TailRemote",
+        0, mainClass, L"Tailremote Game Stream",
         WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, std::min<int>(initW, work.right - work.left),
         std::min<int>(initH, work.bottom - work.top), nullptr, nullptr, instance, nullptr);

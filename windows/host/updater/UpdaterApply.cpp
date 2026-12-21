@@ -169,7 +169,7 @@ void waitForTargetDirProcesses(const std::wstring& targetDir, DWORD timeoutMs) {
 bool stopTailRemoteServiceIfRunning() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);
+    SC_HANDLE svc = OpenServiceW(scm, L"TailremoteGameStream", SERVICE_STOP | SERVICE_QUERY_STATUS);
     bool wasRunning = false;
     if (svc) {
         SERVICE_STATUS_PROCESS ssp{};
@@ -195,7 +195,7 @@ bool stopTailRemoteServiceIfRunning() {
 void startTailRemoteService() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_START);
+    SC_HANDLE svc = OpenServiceW(scm, L"TailremoteGameStream", SERVICE_START);
     if (svc) {
         StartServiceW(svc, 0, nullptr);
         CloseServiceHandle(svc);
@@ -609,10 +609,10 @@ int runApplyUpdate(const std::vector<std::wstring>& args) {
     }
 
     // Ask running TailRemoteHost tray window to close gracefully
-    if (HWND hostWnd = FindWindowW(L"TailRemoteHost", nullptr)) {
+    if (HWND hostWnd = FindWindowW(L"TailremoteGSHost", nullptr)) {
         PostMessageW(hostWnd, WM_CLOSE, 0, 0);
     }
-    if (HWND panelWnd = FindWindowW(L"TailRemote.NativePanel", nullptr)) {
+    if (HWND panelWnd = FindWindowW(L"TailremoteGS.NativePanel", nullptr)) {
         PostMessageW(panelWnd, WM_CLOSE, 0, 0);
     }
 

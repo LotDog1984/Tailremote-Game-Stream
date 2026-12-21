@@ -439,7 +439,7 @@ void connectPeer(size_t i) {
         armCooldown(600);
         return;
     }
-    auto url = L"https://" + peers[i].dns + L":7443";
+    auto url = L"https://" + peers[i].dns + L":7453";
     if (openUrl(url, /*appMode=*/true)) {
         armCooldown(3000);
     } else {

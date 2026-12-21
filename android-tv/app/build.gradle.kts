@@ -12,7 +12,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.tailremote.tv"
+        // Its own app id, so it installs next to the original TailRemote TV app.
+        applicationId = "com.tailremote.gamestream.tv"
         minSdk = 26
         targetSdk = 35
         versionCode = tvVersionCode

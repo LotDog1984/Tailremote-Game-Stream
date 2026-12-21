@@ -13,11 +13,11 @@ import java.util.Map;
 
 /**
  * Finds TailRemote PCs on the local network. The Windows host advertises
- * _tailremote._tcp with TXT name, and either url (Tailscale HTTPS address) or
+ * _tailremote-gs._tcp with TXT name, and either url (Tailscale HTTPS address) or
  * scheme/host/port (Direct Network, LAN mode).
  */
 final class HostDiscovery {
-    static final String SERVICE_TYPE = "_tailremote._tcp.";
+    static final String SERVICE_TYPE = "_tailremote-gs._tcp.";
 
     interface Listener {
         /** Called on the main thread for every PC found (may repeat for the same PC). */

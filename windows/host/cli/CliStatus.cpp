@@ -35,7 +35,7 @@ PeerDiscovery discoverPeerLines() {
             route += std::to_string(*peer.latencyMs) + "ms";
         }
         if (!route.empty()) meta += ", " + route;
-        out.lines.push_back(name + " (" + meta + "): https://" + peer.dns + ":7443");
+        out.lines.push_back(name + " (" + meta + "): https://" + peer.dns + ":7453");
     }
     return out;
 }

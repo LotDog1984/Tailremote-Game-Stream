@@ -264,23 +264,26 @@ int main() {
 
     // 3. Firewall scope helpers
     {
-        CHECK(isOwnedFirewallRuleName(L"TailRemote"));
-        CHECK(isOwnedFirewallRuleName(L"TailRemote (UDP)"));
-        CHECK(isOwnedFirewallRuleName(L"tailremote (tcp)"));
+        CHECK(isOwnedFirewallRuleName(L"Tailremote Game Stream"));
+        CHECK(isOwnedFirewallRuleName(L"Tailremote Game Stream (UDP)"));
+        CHECK(isOwnedFirewallRuleName(L"tailremote game stream (tcp)"));
+        // The original TailRemote's rules are left alone.
+        CHECK(!isOwnedFirewallRuleName(L"TailRemote"));
+        CHECK(!isOwnedFirewallRuleName(L"TailRemote (UDP)"));
         CHECK(!isOwnedFirewallRuleName(L"Block TailRemote"));
         CHECK(!isOwnedFirewallRuleName(L"Corporate Policy"));
         CHECK(!isOwnedFirewallRuleName(L""));
 
-        CHECK(formatDirectTcpLocalPorts(7444) == L"7444");
+        CHECK(formatDirectTcpLocalPorts(7454) == L"7454");
         CHECK(formatDirectTcpLocalPorts(0).empty());
         CHECK(formatDirectTcpLocalPorts(80).empty());
 
-        CHECK(firewallLocalPortsMatch(L"7444", L"7444"));
-        CHECK(!firewallLocalPortsMatch(L"*", L"7444"));
-        CHECK(!firewallLocalPortsMatch(L"7445", L"7444"));
+        CHECK(firewallLocalPortsMatch(L"7454", L"7454"));
+        CHECK(!firewallLocalPortsMatch(L"*", L"7454"));
+        CHECK(!firewallLocalPortsMatch(L"7445", L"7454"));
         CHECK(firewallLocalPortsMatch(L"*", L"*"));
         CHECK(firewallLocalPortsMatch(L"", L"*"));
-        CHECK(!firewallLocalPortsMatch(L"7444", L"*"));
+        CHECK(!firewallLocalPortsMatch(L"7454", L"*"));
     }
 
     // 4. Protected staging SDDL & atomic file helpers

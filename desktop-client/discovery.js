@@ -1,5 +1,5 @@
 'use strict';
-// Finds Tailremote hosts on the local network (mDNS _tailremote._tcp), the
+// Finds Tailremote hosts on the local network (mDNS _tailremote-gs._tcp), the
 // same way the Google TV app does.
 const { Bonjour } = require('bonjour-service');
 
@@ -34,7 +34,7 @@ function startDiscovery(onChange) {
   }
   const hosts = new Map();
   const emit = () => onChange([...hosts.values()]);
-  const browser = bonjour.find({ type: 'tailremote' });
+  const browser = bonjour.find({ type: 'tailremote-gs' });
   browser.on('up', (service) => {
     const url = urlFor(service);
     if (!url) return;

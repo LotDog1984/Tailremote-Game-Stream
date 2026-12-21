@@ -89,7 +89,7 @@ int directInterfaceRank(const DirectInterface& item, uint32_t ifType, bool isHar
 }
 
 bool isValidDirectPort(int port) {
-    return port >= 1024 && port <= 65535 && port != 7443 && port != 17581;
+    return port >= 1024 && port <= 65535 && port != 7453 && port != 17591;
 }
 
 static constexpr char kCrockfordAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

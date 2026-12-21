@@ -46,12 +46,14 @@ It is built on [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis O
 - **LAN / VPN mode:** a direct connection on your home network, opened with a passcode link or QR code.
 - No cloud relay and no account.
 
+It is a standalone app: it installs and runs next to the original TailRemote without sharing its folder, service, settings, ports or updates.
+
 ## Quick start
 
 1. **Download the Windows host** from the [latest release](https://github.com/LotDog1984/Tailremote-Game-Stream/releases/latest): `TailremoteGameStream-windows-x64-setup.exe` (installer) or the portable `.zip`. GitHub Actions builds a new release on every push to `main`. To build it yourself, see the [test guide](WINDOWS-GAMING-TEST-GUIDE.md#1-get-the-windows-build).
 2. **Install it on the gaming PC.** For controllers, also install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases).
 3. **Add your games** with `tailremote apps` (optional).
-4. **Connect.** At home, use the LAN / VPN link. Anywhere else, use the Tailscale HTTPS address (`https://<pc>.<tailnet>.ts.net:7443`). Open it in a browser or in the Google TV app.
+4. **Connect.** At home, use the LAN / VPN link. Anywhere else, use the Tailscale HTTPS address (`https://<pc>.<tailnet>.ts.net:7453`). Open it in a browser or in the Google TV app.
 
 For Google TV, install `TailremoteGameStream-tv.apk` from the same release (see [android-tv/README.md](android-tv/README.md)).
 

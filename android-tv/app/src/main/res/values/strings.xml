@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Tailremote Game Stream</string>
     <string name="setup_title">Connect to your gaming PC</string>
-    <string name="setup_hint">Enter the address shown in Tailremote Game Stream on the PC, for example https://my-pc.tail1234.ts.net:7443 (Tailscale) or http://192.168.1.20:7444/t/CODE (LAN).</string>
+    <string name="setup_hint">Enter the address shown in Tailremote Game Stream on the PC, for example https://my-pc.tail1234.ts.net:7453 (Tailscale) or http://192.168.1.20:7454/t/CODE (LAN).</string>
     <string name="setup_connect">Connect</string>
     <string name="setup_found">PCs on this network</string>
     <string name="setup_searching">Looking for gaming PCs… (turn on Direct Network or Tailscale in Tailremote Game Stream on the PC)</string>

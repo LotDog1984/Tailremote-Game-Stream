@@ -30,7 +30,12 @@ push to `main` builds a new release with GitHub Actions.
    run `TailRemote.Setup.exe` from there, or `TailRemote.exe` directly.
 
 The build is unsigned, so Windows SmartScreen will warn: choose **More info →
-Run anyway**. If the official TailRemote is installed, this build replaces it.
+Run anyway**. Tailremote Game Stream is a separate app: it installs next to the
+original TailRemote (its own folder, service, settings, firewall rules and
+ports: Tailscale `7453`, LAN `7454`), and both can run at the same time.
+If you installed a Game Stream test build from before 3.0.8, uninstall it
+first (Settings → Apps; it used the original TailRemote's names), then install
+the new one and set up the app list again with `tailremote apps`.
 Update prompts in this build come from this repository's releases, not from
 the official TailRemote: when a newer build is out, an update notice appears
 and the update installs only when you click it (the download is checked
@@ -87,7 +92,7 @@ the viewer goes straight to the desktop, as before.
 ## 4. Choose how viewers connect
 
 **At home (LAN / VPN mode).** In the TailRemote panel on the PC, switch to
-LAN / VPN mode. It shows an address like `http://192.168.1.20:7444/t/CODE`
+LAN / VPN mode. It shows an address like `http://192.168.1.20:7454/t/CODE`
 and a QR code. Open that on the viewer.
 
 LAN mode is plain HTTP, and browsers only expose controllers on HTTPS pages.
@@ -101,7 +106,7 @@ the Google TV app, which reads controllers natively.
 2. In the [Tailscale admin console](https://login.tailscale.com/admin/dns),
    enable **MagicDNS** and **HTTPS Certificates**.
 3. Open the HTTPS address shown in TailRemote, like
-   `https://my-pc.tail1234.ts.net:7443`.
+   `https://my-pc.tail1234.ts.net:7453`.
 
 If the page loads but video stays on "Connecting", allow UDP between the
 devices: the video uses peer-to-peer UDP, and restrictive Tailscale ACLs or

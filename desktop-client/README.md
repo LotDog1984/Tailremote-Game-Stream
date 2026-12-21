@@ -40,8 +40,8 @@ Some distributions need `libfuse2` for AppImages. The `.deb` installs with
 
 - **Pick your PC.** The app lists PCs found on your network (turn on Direct
   Network or Tailscale in Tailremote Game Stream on the PC) and the ones you
-  used before. You can also type an address: `https://<pc>.<tailnet>.ts.net:7443`
-  (Tailscale) or the `http://<pc-ip>:7444/t/<code>` link from the PC (LAN).
+  used before. You can also type an address: `https://<pc>.<tailnet>.ts.net:7453`
+  (Tailscale) or the `http://<pc-ip>:7454/t/<code>` link from the PC (LAN).
 - **Play.** The toolbar has the app list and the stream settings: codec,
   HDR, frame rate, bitrate and resolution. Full screen with the toolbar button
   or the View menu; in full screen the keyboard goes to the PC, and in games

@@ -51,8 +51,8 @@ test('download keeps a file only when its checksum matches', async () => {
 });
 
 test('host addresses are normalized', () => {
-  assert.equal(normalizeHostUrl('my-pc.tail1.ts.net:7443'), 'https://my-pc.tail1.ts.net:7443/');
-  assert.equal(normalizeHostUrl('192.168.1.20:7444/t/ABC'), 'http://192.168.1.20:7444/t/ABC');
+  assert.equal(normalizeHostUrl('my-pc.tail1.ts.net:7453'), 'https://my-pc.tail1.ts.net:7453/');
+  assert.equal(normalizeHostUrl('192.168.1.20:7454/t/ABC'), 'http://192.168.1.20:7454/t/ABC');
   assert.equal(normalizeHostUrl('ftp://x'), null);
   assert.equal(normalizeHostUrl('https://user:pw@x/'), null);
   assert.equal(normalizeHostUrl(''), null);
@@ -68,7 +68,7 @@ test('recent PCs are remembered newest first, without duplicates', () => {
 });
 
 test('discovered hosts become viewer URLs', () => {
-  assert.equal(urlFor({ txt: { url: 'https://pc.ts.net:7443/' } }), 'https://pc.ts.net:7443/');
-  assert.equal(urlFor({ txt: {}, addresses: ['fe80::1', '192.168.1.5'], port: 7444 }), 'http://192.168.1.5:7444/');
-  assert.equal(urlFor({ txt: { scheme: 'https', host: 'pc', port: '7443' }, port: 1 }), 'https://pc:7443/');
+  assert.equal(urlFor({ txt: { url: 'https://pc.ts.net:7453/' } }), 'https://pc.ts.net:7453/');
+  assert.equal(urlFor({ txt: {}, addresses: ['fe80::1', '192.168.1.5'], port: 7454 }), 'http://192.168.1.5:7454/');
+  assert.equal(urlFor({ txt: { scheme: 'https', host: 'pc', port: '7453' }, port: 1 }), 'https://pc:7453/');
 });

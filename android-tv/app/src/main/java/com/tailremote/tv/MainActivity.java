@@ -212,7 +212,7 @@ public final class MainActivity extends Activity {
         input.setTextColor(Color.WHITE);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         input.setHintTextColor(Color.GRAY);
-        input.setHint("https://my-pc.tail1234.ts.net:7443");
+        input.setHint("https://my-pc.tail1234.ts.net:7453");
         if (current != null) input.setText(current);
         root.addView(input, rowParams());
 

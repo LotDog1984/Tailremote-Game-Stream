@@ -30,7 +30,7 @@ bool isElevated() {
 bool isServiceInstalled() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS);
+    SC_HANDLE svc = OpenServiceW(scm, L"TailremoteGameStream", SERVICE_QUERY_STATUS);
     bool exists = svc != nullptr;
     if (svc) CloseServiceHandle(svc);
     CloseServiceHandle(scm);
@@ -50,7 +50,7 @@ std::wstring defaultInstallDir() {
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
         wchar_t buf[MAX_PATH]{};
         DWORD sz = sizeof(buf);
-        if (RegGetValueW(root, L"Software\\TailRemote", L"InstallLocation", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
+        if (RegGetValueW(root, L"Software\\TailremoteGameStream", L"InstallLocation", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
                 ERROR_SUCCESS &&
             wcslen(buf) > 0) {
             return buf;
@@ -58,7 +58,7 @@ std::wstring defaultInstallDir() {
     }
     PWSTR pf = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &pf)) && pf) {
-        auto p = fs::join(pf, L"TailRemote");
+        auto p = fs::join(pf, L"Tailremote Game Stream");
         CoTaskMemFree(pf);
         return p;
     }
@@ -77,7 +77,7 @@ static bool isRegisteredInstallDir(const std::wstring &candidate) {
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
         wchar_t buf[MAX_PATH]{};
         DWORD sz = sizeof(buf);
-        if (RegGetValueW(root, L"Software\\TailRemote", L"InstallLocation", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
+        if (RegGetValueW(root, L"Software\\TailremoteGameStream", L"InstallLocation", RRF_RT_REG_SZ, nullptr, buf, &sz) ==
                 ERROR_SUCCESS &&
             wcslen(buf) > 0) {
             if (_wcsicmp(candNorm.c_str(), normalizeDirPath(buf).c_str()) == 0)
@@ -227,12 +227,28 @@ static void removeShortcuts() {
     removeShortcutAt(FOLDERID_Desktop);
 }
 
+// The exe names match the original TailRemote's, so only stop copies that run
+// from a "Tailremote Game Stream" install folder; the original app keeps running.
+static bool isGameStreamInstallProcess(DWORD pid) {
+    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!proc) return false;
+    wchar_t pathBuf[MAX_PATH]{};
+    DWORD sz = ARRAYSIZE(pathBuf);
+    bool ours = false;
+    if (QueryFullProcessImageNameW(proc, 0, pathBuf, &sz)) {
+        const auto dir = fs::parentPath(std::wstring(pathBuf, sz));
+        ours = _wcsicmp(fs::filename(dir).c_str(), L"Tailremote Game Stream") == 0;
+    }
+    CloseHandle(proc);
+    return ours;
+}
+
 static void stopRunningInstances() {
-    if (HWND h = FindWindowW(L"TailRemote.NativePanel", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
-    if (HWND h = FindWindowW(L"TailRemoteHost", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
+    if (HWND h = FindWindowW(L"TailremoteGS.NativePanel", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
+    if (HWND h = FindWindowW(L"TailremoteGSHost", nullptr)) PostMessageW(h, WM_CLOSE, 0, 0);
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (scm) {
-        SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_STOP | SERVICE_QUERY_STATUS);
+        SC_HANDLE svc = OpenServiceW(scm, L"TailremoteGameStream", SERVICE_STOP | SERVICE_QUERY_STATUS);
         if (svc) {
             SERVICE_STATUS st{};
             ControlService(svc, SERVICE_CONTROL_STOP, &st);
@@ -257,8 +273,9 @@ static void stopRunningInstances() {
         if (Process32FirstW(snap, &pe)) {
             do {
                 if (pe.th32ProcessID == selfPid || (gSetupUiPid && pe.th32ProcessID == gSetupUiPid)) continue;
-                if (_wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") == 0 ||
-                    _wcsicmp(pe.szExeFile, L"TailRemote.exe") == 0) {
+                if ((_wcsicmp(pe.szExeFile, L"TailRemote.Panel.exe") == 0 ||
+                     _wcsicmp(pe.szExeFile, L"TailRemote.exe") == 0) &&
+                    isGameStreamInstallProcess(pe.th32ProcessID)) {
                     if (HANDLE proc = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID)) {
                         TerminateProcess(proc, 1);
                         WaitForSingleObject(proc, 3000);
@@ -527,8 +544,8 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
     auto setRegDw = [](HKEY root, const wchar_t *sub, const wchar_t *name, DWORD val) {
         RegSetKeyValueW(root, sub, name, REG_DWORD, &val, sizeof(val));
     };
-    constexpr auto kAppKey = L"Software\\TailRemote";
-    constexpr auto kUninstKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote";
+    constexpr auto kAppKey = L"Software\\TailremoteGameStream";
+    constexpr auto kUninstKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailremoteGameStream";
     setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"InstallLocation", targetDir);
     setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"Version", gVersion);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayName", L"Tailremote Game Stream");
@@ -593,10 +610,10 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
 
     removeShortcuts();
     updateSystemPath(targetDir, false);
-    RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"TailRemote");
-    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\TailRemote");
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote");
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\TailRemote");
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"TailremoteGameStream");
+    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\TailremoteGameStream");
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailremoteGameStream");
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"Software\\TailremoteGameStream");
 
     // Remove only TailRemote-installed files (manifest-driven, never recursive delete of user files)
     if (!targetDir.empty() && fs::isAbsolute(targetDir) && !fs::isRootPath(targetDir) &&

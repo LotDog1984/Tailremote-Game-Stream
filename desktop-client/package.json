@@ -50,7 +50,7 @@
       "extendInfo": {
         "NSLocalNetworkUsageDescription": "Tailremote Game Stream looks for gaming PCs on your network.",
         "NSBonjourServices": [
-          "_tailremote._tcp"
+          "_tailremote-gs._tcp"
         ]
       }
     },

@@ -45,7 +45,7 @@ function createStore(dir) {
 function normalizeHostUrl(input) {
   let text = String(input || '').trim();
   if (!text) return null;
-  if (!/^[a-z]+:\/\//i.test(text)) text = (/:7444(\/|$)/.test(text) ? 'http://' : 'https://') + text;
+  if (!/^[a-z]+:\/\//i.test(text)) text = (/:7454(\/|$)/.test(text) ? 'http://' : 'https://') + text;
   let url;
   try {
     url = new URL(text);

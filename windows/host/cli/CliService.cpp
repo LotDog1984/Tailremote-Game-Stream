@@ -37,8 +37,8 @@ bool launchTrayDetached() {
 }
 
 void ensureTrayRunning() {
-    if (FindWindowW(L"TailRemoteHost", nullptr)) return;
-    if (HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\TailRemote.Tray")) {
+    if (FindWindowW(L"TailremoteGSHost", nullptr)) return;
+    if (HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\TailremoteGS.Tray")) {
         CloseHandle(m);
         return;
     }
@@ -48,9 +48,9 @@ void ensureTrayRunning() {
 bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS | SERVICE_STOP);
+    SC_HANDLE svc = OpenServiceW(scm, L"TailremoteGameStream", SERVICE_QUERY_STATUS | SERVICE_STOP);
     bool canStop = (svc != nullptr);
-    if (!svc) svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS);
+    if (!svc) svc = OpenServiceW(scm, L"TailremoteGameStream", SERVICE_QUERY_STATUS);
     if (!svc) {
         CloseServiceHandle(scm);
         return false;
@@ -79,7 +79,7 @@ bool stopWindowsServiceIfRunning(bool& attempted, std::string& errOut) {
         sei.fMask = SEE_MASK_NOCLOSEPROCESS;
         sei.lpVerb = L"runas";
         sei.lpFile = scExe.c_str();
-        sei.lpParameters = L"stop TailRemote";
+        sei.lpParameters = L"stop TailremoteGameStream";
         sei.nShow = SW_HIDE;
         if (ShellExecuteExW(&sei)) {
             if (sei.hProcess) {
@@ -142,7 +142,7 @@ int runStart() {
         Sleep(250);
     }
     if (lastStatus) return emitStatus(*lastStatus, false);
-    return fail("Timed out waiting for TailRemote host on 127.0.0.1:17581.");
+    return fail("Timed out waiting for TailRemote host on 127.0.0.1:17591.");
 }
 
 int runStop() {
@@ -154,7 +154,7 @@ int runStop() {
     } else if (serviceAttempted && !serviceErr.empty()) {
         return fail(serviceErr);
     }
-    if (HWND wnd = FindWindowW(L"TailRemoteHost", nullptr)) {
+    if (HWND wnd = FindWindowW(L"TailremoteGSHost", nullptr)) {
         DWORD pid = 0;
         GetWindowThreadProcessId(wnd, &pid);
         HANDLE proc = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : nullptr;

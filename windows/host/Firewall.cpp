@@ -16,9 +16,9 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-constexpr wchar_t kLegacyRuleName[] = L"TailRemote";
-constexpr wchar_t kUdpRuleName[] = L"TailRemote (UDP)";
-constexpr wchar_t kTcpRuleName[] = L"TailRemote (TCP)";
+constexpr wchar_t kLegacyRuleName[] = L"Tailremote Game Stream";
+constexpr wchar_t kUdpRuleName[] = L"Tailremote Game Stream (UDP)";
+constexpr wchar_t kTcpRuleName[] = L"Tailremote Game Stream (TCP)";
 constexpr long kAllProfiles =
     NET_FW_PROFILE2_DOMAIN | NET_FW_PROFILE2_PRIVATE | NET_FW_PROFILE2_PUBLIC;
 

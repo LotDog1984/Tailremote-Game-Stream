@@ -17,7 +17,7 @@ static int g_checks = 0;
         }                                                                        \
     } while (0)
 
-static ServeRouteState evalJson(std::string_view json, std::string_view authority = "new-pc.tail12345.ts.net:7443") {
+static ServeRouteState evalJson(std::string_view json, std::string_view authority = "new-pc.tail12345.ts.net:7453") {
     auto doc = JsonDoc::parse(json);
     CHECK(static_cast<bool>(doc));
     return evaluateServeConfig(doc.root(), authority);
@@ -27,10 +27,10 @@ static void testCurrentAndStaleOwnMappings() {
     CHECK(evalJson("{}") == ServeRouteState::NeedsConfigure);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "new-pc.tail12345.ts.net:7443": {
-                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "new-pc.tail12345.ts.net:7453": {
+                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17591" } }
             },
             "new-pc.tail12345.ts.net:443": {
                 "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } }
@@ -39,31 +39,31 @@ static void testCurrentAndStaleOwnMappings() {
     })") == ServeRouteState::AlreadyConfigured);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "new-pc.tail12345.ts.net:7443": {
-                "Handlers": { "/": { "Proxy": "http://localhost:17581" } }
+            "new-pc.tail12345.ts.net:7453": {
+                "Handlers": { "/": { "Proxy": "http://localhost:17591" } }
             }
         }
     })") == ServeRouteState::AlreadyConfigured);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "old-pc.tail12345.ts.net:7443": {
-                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "old-pc.tail12345.ts.net:7453": {
+                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17591" } }
             }
         }
     })") == ServeRouteState::NeedsConfigure);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "old-pc.tail12345.ts.net:7443": {
-                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "old-pc.tail12345.ts.net:7453": {
+                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17591" } }
             },
-            "new-pc.tail12345.ts.net:7443": {
-                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "new-pc.tail12345.ts.net:7453": {
+                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17591" } }
             }
         }
     })") == ServeRouteState::AlreadyConfigured);
@@ -71,20 +71,20 @@ static void testCurrentAndStaleOwnMappings() {
 
 static void testConflictsAndPublicFunnel() {
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "old-pc.tail12345.ts.net:7443": {
+            "old-pc.tail12345.ts.net:7453": {
                 "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } }
             }
         }
     })") == ServeRouteState::Conflict);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "old-pc.tail12345.ts.net:7443": {
+            "old-pc.tail12345.ts.net:7453": {
                 "Handlers": {
-                    "/": { "Proxy": "http://127.0.0.1:17581" },
+                    "/": { "Proxy": "http://127.0.0.1:17591" },
                     "/api": { "Proxy": "http://127.0.0.1:9000" }
                 }
             }
@@ -92,58 +92,58 @@ static void testConflictsAndPublicFunnel() {
     })") == ServeRouteState::Conflict);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "old-pc.tail12345.ts.net:7443": {
-                "Handlers": { "/app": { "Proxy": "http://127.0.0.1:17581" } }
+            "old-pc.tail12345.ts.net:7453": {
+                "Handlers": { "/app": { "Proxy": "http://127.0.0.1:17591" } }
             }
         }
     })") == ServeRouteState::Conflict);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "old-pc.tail12345.ts.net:7443": {
+            "old-pc.tail12345.ts.net:7453": {
                 "Handlers": { "/": { "Path": "C:/inetpub" } }
             }
         }
     })") == ServeRouteState::Conflict);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "TCPForward": "127.0.0.1:17581" } }
+        "TCP": { "7453": { "TCPForward": "127.0.0.1:17591" } }
     })") == ServeRouteState::Conflict);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {}
     })") == ServeRouteState::Conflict);
 
     CHECK(evalJson(R"({
-        "TCP": { "7443": { "HTTPS": true } },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "new-pc.tail12345.ts.net:7443": {
-                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "new-pc.tail12345.ts.net:7453": {
+                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17591" } }
             },
-            "other-pc.tail12345.ts.net:7443": {
+            "other-pc.tail12345.ts.net:7453": {
                 "Handlers": { "/": { "Proxy": "http://127.0.0.1:9000" } }
             }
         }
     })") == ServeRouteState::Conflict);
 
     CHECK(evalJson(R"({
-        "AllowFunnel": { "new-pc.tail12345.ts.net:7443": true }
+        "AllowFunnel": { "new-pc.tail12345.ts.net:7453": true }
     })") == ServeRouteState::PublicFunnel);
 
     CHECK(evalJson(R"({
-        "AllowFunnel": { "old-pc.tail12345.ts.net:7443": true }
+        "AllowFunnel": { "old-pc.tail12345.ts.net:7453": true }
     })") == ServeRouteState::PublicFunnel);
 
     CHECK(evalJson(R"({
-        "AllowFunnel": { "old-pc.tail12345.ts.net:7443": true },
-        "TCP": { "7443": { "HTTPS": true } },
+        "AllowFunnel": { "old-pc.tail12345.ts.net:7453": true },
+        "TCP": { "7453": { "HTTPS": true } },
         "Web": {
-            "old-pc.tail12345.ts.net:7443": {
-                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "old-pc.tail12345.ts.net:7453": {
+                "Handlers": { "/": { "Proxy": "http://127.0.0.1:17591" } }
             }
         }
     })") == ServeRouteState::PublicFunnel);
@@ -194,7 +194,7 @@ static void testTailscaleCliFromServiceBinaryPath() {
 
 static void testConfigureServeBoundary() {
     Tailnet net;
-    net.authority = "new-pc.tail12345.ts.net:7443";
+    net.authority = "new-pc.tail12345.ts.net:7453";
     net.certDomains = {"new-pc.tail12345.ts.net"};
 
     auto runWithStatus = [&](std::string statusOut, bool statusOk,
@@ -251,7 +251,7 @@ static void testConfigureServeBoundary() {
         CHECK(calls.size() == 1);
     }
 
-    // Valid empty JSON object still configures port 7443.
+    // Valid empty JSON object still configures port 7453.
     for (const char* validEmpty : {"{}", "  {}\r\n"}) {
         std::vector<std::wstring> calls;
         std::string err;
@@ -260,7 +260,7 @@ static void testConfigureServeBoundary() {
         CHECK(kind == TailnetErrKind::None);
         CHECK(calls.size() == 2);
         CHECK(calls[0] == L"serve status --json");
-        CHECK(calls[1] == L"serve --bg --https=7443 http://127.0.0.1:17581");
+        CHECK(calls[1] == L"serve --bg --https=7453 http://127.0.0.1:17591");
     }
 
     // Valid empty JSON without certDomains fails Fatal and does not invoke serve --bg.
@@ -278,8 +278,8 @@ static void testConfigureServeBoundary() {
 
     // Existing conflict and public Funnel configs remain fatal and never invoke serve --bg.
     const char* fatalConfigs[] = {
-        R"({"TCP":{"7443":{"HTTPS":true}},"Web":{"old-pc.tail12345.ts.net:7443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8080"}}}}})",
-        R"({"AllowFunnel":{"new-pc.tail12345.ts.net:7443":true}})",
+        R"({"TCP":{"7453":{"HTTPS":true}},"Web":{"old-pc.tail12345.ts.net:7453":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8080"}}}}})",
+        R"({"AllowFunnel":{"new-pc.tail12345.ts.net:7453":true}})",
     };
     for (const char* cfg : fatalConfigs) {
         std::vector<std::wstring> calls;
@@ -293,7 +293,7 @@ static void testConfigureServeBoundary() {
 
     // Already configured succeeds without invoking serve --bg.
     {
-        const char* ownCfg = R"({"TCP":{"7443":{"HTTPS":true}},"Web":{"new-pc.tail12345.ts.net:7443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17581"}}}}})";
+        const char* ownCfg = R"({"TCP":{"7453":{"HTTPS":true}},"Web":{"new-pc.tail12345.ts.net:7453":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17591"}}}}})";
         std::vector<std::wstring> calls;
         std::string err;
         TailnetErrKind kind = TailnetErrKind::Fatal;

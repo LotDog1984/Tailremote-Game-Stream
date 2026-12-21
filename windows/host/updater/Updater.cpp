@@ -142,9 +142,9 @@ bool isInstalledBuild() {
     if (dir.empty()) return false;
     if (fs::exists(fs::join(dir, L"Uninstall.exe"))) return true;
     for (HKEY root : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
-        auto loc = regReadString(root, L"Software\\TailRemote", L"InstallLocation");
+        auto loc = regReadString(root, L"Software\\TailremoteGameStream", L"InstallLocation");
         if (!loc.empty() && detail::pathsEquivalent(loc, dir)) return true;
-        auto uninst = regReadString(root, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote", L"InstallLocation");
+        auto uninst = regReadString(root, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailremoteGameStream", L"InstallLocation");
         if (!uninst.empty() && detail::pathsEquivalent(uninst, dir)) return true;
     }
     return false;

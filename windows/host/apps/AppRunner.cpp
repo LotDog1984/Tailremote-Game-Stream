@@ -142,7 +142,7 @@ std::wstring appsJsonPath() {
     if (FAILED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, tok.h, &p)) || !p) return {};
     std::wstring dir(p);
     CoTaskMemFree(p);
-    return fs::join(fs::join(dir, L"TailRemote"), L"apps.json");
+    return fs::join(fs::join(dir, L"TailremoteGameStream"), L"apps.json");
 }
 
 ParseResult loadApps() {

@@ -33,7 +33,7 @@ struct Snapshot {
     int displays = 0, connections = 0;
     bool reachable = false, login = false, remoteUnlock = false, writeFailed = false;
     bool directEnabled = false;
-    int directPort = 7444;
+    int directPort = 7454;
     std::wstring directError;
     std::vector<DirectAddress> directAddresses;
     std::string language = tv::i18n::detectSystemLanguage();
@@ -54,12 +54,12 @@ inline uint16_t apiPort() {
             if (end && *end == L'\0' && v >= 1024 && v <= 65535)
                 return static_cast<uint16_t>(v);
         }
-        return 17581;
+        return 17591;
     }();
     return cached;
 }
 inline bool isIsolated() {
-    return apiPort() != 17581;
+    return apiPort() != 17591;
 }
 inline std::wstring originHeader() {
     std::wstring hdr = L"Origin: http://127.0.0.1:" + std::to_wstring(apiPort()) + L"\r\n";
@@ -80,7 +80,7 @@ inline bool serviceInstalled() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm)
         return false;
-    SC_HANDLE svc = OpenServiceW(scm, L"TailRemote", SERVICE_QUERY_STATUS);
+    SC_HANDLE svc = OpenServiceW(scm, L"TailremoteGameStream", SERVICE_QUERY_STATUS);
     bool ok = false;
     if (svc) {
         SERVICE_STATUS_PROCESS ssp{};
@@ -149,7 +149,7 @@ inline Snapshot fetch(std::optional<bool> setting) {
     s.remoteUnlock = status.boolean("remoteUnlock", s.remoteUnlock);
     if (auto d = status["direct"]; d.isObject()) {
         s.directEnabled = d.boolean("enabled", false);
-        s.directPort = d.i32("port", 7444);
+        s.directPort = d.i32("port", 7454);
         s.directError = wide(d.str("error"));
         d["addresses"].forEachArray([&](tv::JsonVal a) {
             if (!a.isObject()) return;
@@ -257,7 +257,7 @@ inline std::optional<DiscoverResult> discover(bool progressive = false, size_t s
         std::optional<int> latencyMs;
         if (auto lat = p["latencyMs"]; lat.isInt()) latencyMs = lat.i32();
         auto urlStr = p.str("url");
-        std::wstring url = urlStr.empty() ? (dns.empty() ? std::wstring() : (L"https://" + dns + L":7443")) : wide(urlStr);
+        std::wstring url = urlStr.empty() ? (dns.empty() ? std::wstring() : (L"https://" + dns + L":7453")) : wide(urlStr);
         std::string dtype = p.str("deviceType", "laptop") == "desktop" ? "desktop" : "laptop";
         bool viewing = p.boolean("viewing", false);
         bool available = p.boolean("available", true);

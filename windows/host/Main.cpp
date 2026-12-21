@@ -59,7 +59,7 @@ uint16_t trayApiPort() {
                 return static_cast<uint16_t>(v);
             }
         }
-        return 17581;
+        return 17591;
     }();
     return cached;
 }
@@ -131,7 +131,7 @@ std::wstring trayUpdateLabel(std::string_view lang, const TrayUpdateState& u) {
 }
 
 bool isServiceHostRunning() {
-    HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Global\\TailRemote.Host");
+    HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Global\\TailremoteGS.Host");
     if (m) {
         CloseHandle(m);
         return true;
@@ -149,7 +149,7 @@ void waitForServiceHost(DWORD timeoutMs) {
 void panel(const wchar_t* params = nullptr);
 
 void closeExistingTrayAndWait(DWORD timeoutMs) {
-    HWND existing = FindWindowW(L"TailRemoteHost", nullptr);
+    HWND existing = FindWindowW(L"TailremoteGSHost", nullptr);
     if (!existing) return;
     DWORD pid = 0;
     GetWindowThreadProcessId(existing, &pid);
@@ -165,14 +165,14 @@ void closeExistingTrayAndWait(DWORD timeoutMs) {
 }
 
 HANDLE acquireTrayMutexWithHandoff(bool serviceMode, bool managedService, bool openPanelOnExisting) {
-    HANDLE traySingle = CreateMutexW(nullptr, FALSE, L"Local\\TailRemote.Tray");
+    HANDLE traySingle = CreateMutexW(nullptr, FALSE, L"Local\\TailremoteGS.Tray");
     if (!traySingle) return nullptr;
     if (GetLastError() != ERROR_ALREADY_EXISTS) return traySingle;
 
     // Wait for an existing Local\TailRemote.Tray mutex to clear during mode transitions.
     bool shouldReplace = !serviceMode;
     if (serviceMode) {
-        if (HANDLE oldHost = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\TailRemote.Host")) {
+        if (HANDLE oldHost = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\TailremoteGS.Host")) {
             CloseHandle(oldHost);
             shouldReplace = true;
         }
@@ -203,7 +203,7 @@ HANDLE acquireTrayMutexWithHandoff(bool serviceMode, bool managedService, bool o
     closeExistingTrayAndWait(5000);
     const ULONGLONG deadline = GetTickCount64() + 5000;
     while (GetTickCount64() < deadline) {
-        traySingle = CreateMutexW(nullptr, FALSE, L"Local\\TailRemote.Tray");
+        traySingle = CreateMutexW(nullptr, FALSE, L"Local\\TailremoteGS.Tray");
         if (!traySingle) return nullptr;
         if (GetLastError() != ERROR_ALREADY_EXISTS) return traySingle;
         CloseHandle(traySingle);
@@ -324,10 +324,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     if (arg == L"--request-start-service") return tv::requestStartService();
     if (arg == L"--host") {
         tv::allowHighTimerResolution();
-        HANDLE single = CreateMutexW(nullptr, FALSE, L"Global\\TailRemote.Host");
+        HANDLE single = CreateMutexW(nullptr, FALSE, L"Global\\TailremoteGS.Host");
         if (!single) return 1;
         if (GetLastError() == ERROR_ALREADY_EXISTS) { CloseHandle(single); return 0; }
-        HANDLE stopEvt = OpenEventW(SYNCHRONIZE, FALSE, L"Global\\TailRemote.ServiceStop");
+        HANDLE stopEvt = OpenEventW(SYNCHRONIZE, FALSE, L"Global\\TailremoteGS.ServiceStop");
         std::thread watcher([stopEvt] {
             if (!stopEvt) return;
             WaitForSingleObject(stopEvt, INFINITE);
@@ -352,7 +352,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     const bool serviceMode = managedService || isServiceHostRunning();
     HANDLE hostSingle = nullptr;
     if (!serviceMode) {
-        hostSingle = CreateMutexW(nullptr, FALSE, L"Local\\TailRemote.Host");
+        hostSingle = CreateMutexW(nullptr, FALSE, L"Local\\TailremoteGS.Host");
         if (!hostSingle) return 1;
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
             if (arg != L"--tray") panel();
@@ -369,7 +369,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
 
     taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
     WNDCLASSW wc{};
-    wc.lpfnWndProc = messages; wc.hInstance = instance; wc.lpszClassName = L"TailRemoteHost";
+    wc.lpfnWndProc = messages; wc.hInstance = instance; wc.lpszClassName = L"TailremoteGSHost";
     RegisterClassW(&wc);
     HWND window = CreateWindowW(wc.lpszClassName, L"Tailremote Game Stream", 0, 0,0,0,0,nullptr,nullptr,instance,nullptr);
     if (!window) {

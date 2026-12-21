@@ -56,8 +56,8 @@ bool isHostNotRunningError(DWORD err) {
 
 HttpResult localApi(const wchar_t* method, const wchar_t* path, const std::string& body = {}, int receiveTimeoutMs = 3000) {
     std::wstring headers = body.empty()
-        ? L"Origin: http://127.0.0.1:17581\r\n"
-        : L"Origin: http://127.0.0.1:17581\r\nContent-Type: application/json\r\n";
+        ? L"Origin: http://127.0.0.1:17591\r\n"
+        : L"Origin: http://127.0.0.1:17591\r\nContent-Type: application/json\r\n";
     if (const std::string localKey = settings::readLocalKey(); !localKey.empty()) {
         headers += settings::kLocalKeyHeaderW;
         headers += L": ";
@@ -70,7 +70,7 @@ HttpResult localApi(const wchar_t* method, const wchar_t* path, const std::strin
     opts.headers = headers.c_str();
     opts.body = body;
     opts.maxBytes = 1024 * 1024;
-    auto resp = tv::http::requestDirect(L"127.0.0.1", 17581, opts, 1500, 1500, 2000, receiveTimeoutMs);
+    auto resp = tv::http::requestDirect(L"127.0.0.1", 17591, opts, 1500, 1500, 2000, receiveTimeoutMs);
     HttpResult res;
     res.status = resp.status;
     res.winHttpError = resp.winHttpError;
@@ -253,7 +253,7 @@ int runDirect(const std::vector<std::string>& args) {
         if (setEnabled) cfg.enabled = *setEnabled;
         if (setPort) {
             if (!isValidDirectPort(*setPort))
-                return fail("Direct port must be between 1024 and 65535 (excluding 7443 and 17581).");
+                return fail("Direct port must be between 1024 and 65535 (excluding 7453 and 17591).");
             cfg.port = static_cast<uint16_t>(*setPort);
         }
         if (rotateToken || (cfg.enabled && cfg.token.empty())) {

@@ -89,7 +89,7 @@ int main() {
     HostState state;
     state.test = false;
     state.localKey = settings::generateLocalKey();
-    state.net.authority = "win.ts.net:7443";
+    state.net.authority = "win.ts.net:7453";
     state.net.selfIps = {"100.64.0.10"};
     TailnetPeer viewerPeer;
     viewerPeer.id = "viewer-phone";
@@ -151,7 +151,7 @@ int main() {
         }
 
         // 2. Tailscale-authenticated remote request -> 200
-        auto rTailnet = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7443",
+        auto rTailnet = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7453",
                                    {{"X-Forwarded-For", "100.64.0.99"}});
         auto tailnetJson = JsonDoc::parse(rTailnet.body);
         if (rTailnet.status != 200 || !tailnetJson || !tailnetJson.root().isArray() || rTailnet.body != rLocal.body) {
@@ -180,15 +180,15 @@ int main() {
         }
 
         // 5. Unauthenticated / untrusted remote requests on main listener -> 403
-        auto rNoXff = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7443");
-        auto rWrongHost = rawRequest(mainPort, "GET", "/api/peers", "other.ts.net:7443",
+        auto rNoXff = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7453");
+        auto rWrongHost = rawRequest(mainPort, "GET", "/api/peers", "other.ts.net:7453",
                                      {{"X-Forwarded-For", "100.64.0.99"}});
-        auto rUnknownIp = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7443",
+        auto rUnknownIp = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7453",
                                      {{"X-Forwarded-For", "100.64.0.200"}});
-        auto rFunnel = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7443",
+        auto rFunnel = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7453",
                                   {{"X-Forwarded-For", "100.64.0.99"}, {"Tailscale-Funnel-Request", "?1"}});
         trustedProxy.store(false);
-        auto rUntrustedProxy = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7443",
+        auto rUntrustedProxy = rawRequest(mainPort, "GET", "/api/peers", "win.ts.net:7453",
                                           {{"X-Forwarded-For", "100.64.0.99"}});
         trustedProxy.store(true);
         if (rNoXff.status != 403 || rWrongHost.status != 403 || rUnknownIp.status != 403 ||
@@ -201,9 +201,9 @@ int main() {
         }
 
         // 6. Local-only admin route remains 403 for Tailscale remote viewer
-        auto rRemoteSettings = rawRequest(mainPort, "POST", "/api/settings", "win.ts.net:7443",
+        auto rRemoteSettings = rawRequest(mainPort, "POST", "/api/settings", "win.ts.net:7453",
                                           {{"X-Forwarded-For", "100.64.0.99"},
-                                           {"Origin", "https://win.ts.net:7443"},
+                                           {"Origin", "https://win.ts.net:7453"},
                                            {"Content-Type", "application/json"}},
                                           "{}");
         if (rRemoteSettings.status != 403) {

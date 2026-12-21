@@ -35,7 +35,7 @@ import java.util.Locale;
 final class TvUpdater {
     static final String MANIFEST_URL =
             "https://github.com/LotDog1984/Tailremote-Game-Stream/releases/download/latest/latest.json";
-    static final String ACTION_INSTALL_STATUS = "com.tailremote.tv.INSTALL_STATUS";
+    static final String ACTION_INSTALL_STATUS = "com.tailremote.gamestream.tv.INSTALL_STATUS";
     private static final String URL_PREFIX = "https://github.com/LotDog1984/Tailremote-Game-Stream/releases/download/";
     private static final int MAX_APK_BYTES = 64 * 1024 * 1024;
 

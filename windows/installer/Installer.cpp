@@ -27,7 +27,7 @@ using Microsoft::WRL::ComPtr;
 namespace i18n = tv::i18n;
 using namespace installer;
 
-constexpr wchar_t kClassName[] = L"TailRemote.SetupWindow";
+constexpr wchar_t kClassName[] = L"TailremoteGS.SetupWindow";
 constexpr UINT kInstallDoneMsg = WM_APP + 1;
 
 enum ControlId {
@@ -368,8 +368,8 @@ void pickInstallFolder() {
             if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
                 std::wstring chosen(path);
                 CoTaskMemFree(path);
-                if (_wcsicmp(tv::fs::filename(chosen).c_str(), L"TailRemote") != 0)
-                    chosen = tv::fs::join(chosen, L"TailRemote");
+                if (_wcsicmp(tv::fs::filename(chosen).c_str(), L"Tailremote Game Stream") != 0)
+                    chosen = tv::fs::join(chosen, L"Tailremote Game Stream");
                 std::wstring err;
                 if (!isSafeInstallDir(chosen, err)) {
                     MessageBoxW(gWnd, err.c_str(), L"Tailremote Game Stream Setup", MB_OK | MB_ICONWARNING);
@@ -391,9 +391,9 @@ bool isUserHostRunning() {
         }
         return GetLastError() == ERROR_ACCESS_DENIED;
     };
-    if (checkMutex(L"Local\\TailRemote.Host") || checkMutex(L"Local\\TailRemote.Tray"))
+    if (checkMutex(L"Local\\TailremoteGS.Host") || checkMutex(L"Local\\TailremoteGS.Tray"))
         return true;
-    return FindWindowW(L"TailRemoteHost", nullptr) != nullptr;
+    return FindWindowW(L"TailremoteGSHost", nullptr) != nullptr;
 }
 
 void startWork() {
