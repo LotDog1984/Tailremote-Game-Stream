@@ -65,4 +65,28 @@ async function init() {
   (document.querySelector('.host') || $('address')).focus();
 }
 
+// Live controller test: shows what this app can read, before connecting.
+function watchPads() {
+  const out = $('pads');
+  const render = () => {
+    const pads = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
+    if (!pads.length) {
+      out.textContent = 'No controller seen yet. Press any button on your controller to test it here.';
+      return;
+    }
+    out.textContent = pads
+      .map((p) => {
+        const pressed = p.buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0);
+        const ok = !p.mapping || p.mapping === 'standard';
+        return `${p.id} — ${ok ? 'ready' : 'not supported (' + p.mapping + ')'}${pressed.length ? ' — pressed ' + pressed.join(', ') : ''}`;
+      })
+      .join('\n');
+  };
+  window.addEventListener('gamepadconnected', render);
+  window.addEventListener('gamepaddisconnected', render);
+  setInterval(render, 250);
+  render();
+}
+
 init();
+watchPads();

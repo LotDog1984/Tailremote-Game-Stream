@@ -13,6 +13,7 @@
 #include "WinFs.h"
 #include "HttpClient.h"
 #include "I18n.h"
+#include "rtc/Gamepad.h"
 #include <shlobj.h>
 #include <bcrypt.h>
 #include <algorithm>
@@ -234,6 +235,7 @@ void registerManageRoutes(http::Server& srv, bool isDirect, HostState& state) {
         if (!local(r)) return replyError(res, "Local access required.", 403);
         auto doc = MutJsonDoc::object();
         doc.root().addObj("vigem").set("installed", serviceExists(L"ViGEmBus"));
+        doc.root().set("controllers", static_cast<int>(VirtualGamepads::totalPlugged()));
         reply(res, doc);
     });
 

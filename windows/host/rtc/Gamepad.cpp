@@ -1,4 +1,5 @@
 #include "Gamepad.h"
+#include <atomic>
 
 namespace tv {
 namespace {
@@ -47,6 +48,14 @@ void VirtualGamepads::onRumble(void* ctx, uint8_t slot, uint8_t largeMotor, uint
     self->notify_(self->ctx_, frame, sizeof(frame));
 }
 
+namespace {
+std::atomic<unsigned> g_totalPlugged{0};
+}
+
+unsigned VirtualGamepads::totalPlugged() {
+    return g_totalPlugged.load(std::memory_order_relaxed);
+}
+
 void VirtualGamepads::receive(const uint8_t* data, size_t len) {
     GamepadPacket packet;
     if (!parseGamepadPacket(data, len, packet)) return;
@@ -64,7 +73,10 @@ void VirtualGamepads::receive(const uint8_t* data, size_t len) {
 
     Pad& pad = pads_[packet.index];
     if (!packet.connected) {
-        if (pad.plugged) backend_->unplug(packet.index);
+        if (pad.plugged) {
+            backend_->unplug(packet.index);
+            g_totalPlugged.fetch_sub(1, std::memory_order_relaxed);
+        }
         pad = Pad{};
         return;
     }
@@ -86,6 +98,7 @@ void VirtualGamepads::receive(const uint8_t* data, size_t len) {
             return;
         }
         pad.plugged = true;
+        g_totalPlugged.fetch_add(1, std::memory_order_relaxed);
     }
     pad.hasSeq = true;
     pad.seq = packet.seq;
@@ -94,7 +107,10 @@ void VirtualGamepads::receive(const uint8_t* data, size_t len) {
 
 void VirtualGamepads::unplugAllLocked() {
     for (unsigned i = 0; i < kMaxGamepads; ++i) {
-        if (pads_[i].plugged && backend_) backend_->unplug(static_cast<uint8_t>(i));
+        if (pads_[i].plugged) {
+            if (backend_) backend_->unplug(static_cast<uint8_t>(i));
+            g_totalPlugged.fetch_sub(1, std::memory_order_relaxed);
+        }
         pads_[i] = Pad{};
     }
 }

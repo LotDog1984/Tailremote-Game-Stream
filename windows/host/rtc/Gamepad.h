@@ -72,6 +72,8 @@ public:
     // Unplugs every pad and ignores later packets.
     void close();
     unsigned pluggedCount() const;
+    // Virtual controllers plugged by every viewer session on this PC.
+    static unsigned totalPlugged();
 
 private:
     static void onRumble(void* ctx, uint8_t slot, uint8_t largeMotor, uint8_t smallMotor);

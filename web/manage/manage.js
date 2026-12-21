@@ -252,6 +252,12 @@
       $('vigemStatus').className = 'status ' + (ok ? 'ok' : 'bad');
       $('vigemInstall').hidden = ok;
       if (ok) { $('vigemHint').hidden = true; clearInterval(driverPoll); driverPoll = 0; }
+      const n = Number(d.controllers) || 0;
+      $('padsStatus').hidden = !ok;
+      $('padsStatus').className = 'status ' + (n ? 'ok' : '');
+      $('padsStatus').textContent = n
+        ? `🎮 ${n} controller${n === 1 ? '' : 's'} connected from your devices right now.`
+        : 'No controller connected right now. Connect from a device, then press a button on its controller: it shows up here.';
     } catch (e) {
       $('vigemStatus').textContent = e.message;
     }
@@ -269,6 +275,8 @@
       driverPoll = setInterval(() => {
         if (++n > 100) { clearInterval(driverPoll); b.disabled = false; b.textContent = 'Install controller driver'; }
         refreshDrivers();
+  // Keep the live controller count fresh while the Controllers tab is open.
+  setInterval(() => { if (!$('tab-controllers').hidden) refreshDrivers(); }, 2000);
       }, 3000);
     } catch (e) {
       showToast(e.message, true);
