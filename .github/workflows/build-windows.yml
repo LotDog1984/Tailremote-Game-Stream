@@ -1,21 +1,7 @@
 name: Build Windows (Unsigned)
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'windows/**'
-      - 'tailrtc/**'
-      - 'shared/**'
-      - 'web/**'
-      - 'scripts/minify-web.py'
-      - 'scripts/minify_web_assets.py'
-      - 'tests/windows/**'
-      - '.github/workflows/build-windows.yml'
   pull_request:
-    branches:
-      - main
     paths:
       - 'windows/**'
       - 'tailrtc/**'

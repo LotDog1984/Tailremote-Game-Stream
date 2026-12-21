@@ -1,0 +1,186 @@
+name: Build and publish Tailremote Game Stream
+
+# Builds the Windows host (installer + portable zip) and the Google TV app on
+# every push to main or game-streaming, and publishes them as the rolling
+# "latest" pre-release. Pushing a tag such as v0.2.0 publishes a numbered release.
+
+on:
+  push:
+    branches:
+      - main
+      - game-streaming
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ESBUILD_VERSION: '0.28.2'
+
+concurrency:
+  group: game-stream-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows host (x64)
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Cache Mbed TLS (Windows x64)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tailrtc/.deps/mbedtls-min
+          key: mbedtls-win-x64-${{ hashFiles('tailrtc/scripts/build_mbedtls_min.ps1', 'tailrtc/third_party/mbedtls_tailrtc_config.h', 'tailrtc/third_party/cng_alt/**') }}
+
+      - name: Install esbuild for AST web minification
+        shell: pwsh
+        run: |
+          npm install -g --ignore-scripts "esbuild@$env:ESBUILD_VERSION"
+          $npmRoot = (npm root -g).Trim()
+          $resolved = $null
+          foreach ($cand in @(
+            (Join-Path $npmRoot 'esbuild\node_modules\@esbuild\win32-x64\esbuild.exe'),
+            (Join-Path $npmRoot '@esbuild\win32-x64\esbuild.exe')
+          )) {
+            if (Test-Path -LiteralPath $cand) {
+              $resolved = $cand
+              break
+            }
+          }
+          if (-not $resolved) { throw "Pinned esbuild binary not found under $npmRoot" }
+          $actual = (& $resolved --version).Trim()
+          if ($actual -ne $env:ESBUILD_VERSION) { throw "Expected esbuild $env:ESBUILD_VERSION, got $actual" }
+          "ESBUILD_PATH=$resolved" >> $env:GITHUB_ENV
+
+      - name: Resolve build version
+        id: meta
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^[vV]?(\d+\.\d+\.\d+)') {
+            $version = $Matches[1]
+          } else {
+            $cmake = Get-Content -LiteralPath 'windows/CMakeLists.txt' -Raw
+            if ($cmake -match 'set\(TAILREMOTE_VERSION\s+"([^"]+)"') {
+              $version = $Matches[1] -replace '^[vV]', ''
+            } else {
+              $version = '1.1.0'
+            }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "cache=$env:RUNNER_TEMP\TailRemoteBuild" >> $env:GITHUB_OUTPUT
+
+      - name: Build unsigned Windows x64 binaries and tests
+        id: build
+        shell: pwsh
+        run: |
+          $out = (& ./windows/build.ps1 -Architecture x64 -Version "${{ steps.meta.outputs.version }}" -Cache "${{ steps.meta.outputs.cache }}" -UnitTests | Select-Object -Last 1)
+          if (-not (Test-Path -LiteralPath (Join-Path $out 'TailRemote.exe'))) {
+            throw "TailRemote.exe not found in $out"
+          }
+          "out_dir=$out" >> $env:GITHUB_OUTPUT
+          "build_dir=$(Split-Path -Parent $out)" >> $env:GITHUB_OUTPUT
+
+      - name: Run Windows unit tests
+        shell: pwsh
+        run: |
+          ctest --test-dir "${{ steps.build.outputs.build_dir }}" -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw 'Windows unit tests failed' }
+
+      - name: Package Windows installer and zip
+        shell: pwsh
+        run: |
+          ./windows/release.ps1 -Architecture x64 -Version "${{ steps.meta.outputs.version }}" -Cache "${{ steps.meta.outputs.cache }}" -SkipBuild
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item "dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64-setup.exe" "out/TailremoteGameStream-windows-x64-setup.exe"
+          Copy-Item "dist/TailRemote-${{ steps.meta.outputs.version }}-windows-x64.zip" "out/TailremoteGameStream-windows-x64-portable.zip"
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-x64
+          path: out/*
+          if-no-files-found: error
+
+  android-tv:
+    name: Google TV / Android TV app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.11.1'
+
+      # Debug-signed so it installs by sideloading without a signing key.
+      - name: Build APK
+        run: |
+          gradle -p android-tv --no-daemon assembleDebug
+          mkdir -p out
+          cp android-tv/app/build/outputs/apk/debug/app-debug.apk out/TailremoteGameStream-tv.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-tv
+          path: out/TailremoteGameStream-tv.apk
+          if-no-files-found: error
+
+  web-tests:
+    name: Viewer tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: JavaScript unit tests
+        run: node --test tests/*.test.mjs
+
+  publish:
+    name: Publish release
+    needs: [windows, android-tv, web-tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Download builds
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp WINDOWS-GAMING-TEST-GUIDE.md dist/
+          ls -la dist
+          short="${GITHUB_SHA::7}"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+            gh release delete "$tag" --yes 2>/dev/null || true
+            gh release create "$tag" dist/* --title "Tailremote Game Stream $tag" \
+              --notes "Windows host installer and portable zip, Google TV app and the test guide. Built from ${short}."
+          else
+            tag="latest"
+            gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+            gh release create "$tag" dist/* --prerelease --target "$GITHUB_SHA" \
+              --title "Latest build (${GITHUB_REF_NAME} ${short})" \
+              --notes "Automatic build of ${GITHUB_REF_NAME} at ${short} (host version ${VERSION}). Unsigned test build: Windows SmartScreen will warn (More info -> Run anyway), and the TV app is sideloaded. See WINDOWS-GAMING-TEST-GUIDE.md."
+          fi

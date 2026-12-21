@@ -1,10 +1,6 @@
 name: Build Android TV app
 
 on:
-  push:
-    paths:
-      - 'android-tv/**'
-      - '.github/workflows/build-android-tv.yml'
   pull_request:
     paths:
       - 'android-tv/**'
