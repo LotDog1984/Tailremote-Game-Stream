@@ -112,9 +112,9 @@ firewalls can block it.
 | Viewer | How |
 | :--- | :--- |
 | Windows PC | Chrome or Edge, open the address. Install it as an app (address bar → Install) for a full-screen window. |
-| Mac | Chrome or Edge recommended (Safari works for video but has weaker controller support). |
-| Linux | Chrome or Chromium. Firefox works without rumble. |
-| Google TV / Android TV | Install the TailRemote TV app, see [android-tv/README.md](../android-tv/README.md). |
+| Mac | The **Tailremote Game Stream** Mac app (`TailremoteGameStream-mac-arm64.dmg` or `-mac-x64.dmg` from the release; first start: System Settings → Privacy & Security → Open Anyway, see [desktop-client/README.md](desktop-client/README.md)). Chrome or Edge also work. |
+| Linux | The Linux app (`.AppImage` or `.deb` from the release), or Chrome / Chromium. Firefox works without rumble. |
+| Google TV / Android TV | Install `TailremoteGameStream-tv.apk`, see [android-tv/README.md](android-tv/README.md). |
 
 Then in the viewer:
 - Open the stream panel and turn on **Game mode**.

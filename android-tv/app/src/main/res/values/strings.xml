@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TailRemote TV</string>
+    <string name="app_name">Tailremote Game Stream</string>
     <string name="setup_title">Connect to your gaming PC</string>
-    <string name="setup_hint">Enter the address shown in TailRemote on the PC, for example https://my-pc.tail1234.ts.net:7443 (Tailscale) or http://192.168.1.20:7444/t/CODE (LAN).</string>
+    <string name="setup_hint">Enter the address shown in Tailremote Game Stream on the PC, for example https://my-pc.tail1234.ts.net:7443 (Tailscale) or http://192.168.1.20:7444/t/CODE (LAN).</string>
     <string name="setup_connect">Connect</string>
     <string name="setup_found">PCs on this network</string>
-    <string name="setup_searching">Looking for TailRemote PCs… (turn on Direct Network or Tailscale in TailRemote on the PC)</string>
+    <string name="setup_searching">Looking for gaming PCs… (turn on Direct Network or Tailscale in Tailremote Game Stream on the PC)</string>
     <string name="setup_recent">Recent</string>
     <string name="setup_manual">Or enter an address</string>
     <string name="setup_invalid">Enter an address that starts with http:// or https://</string>
     <string name="exit_hint">Press Back again to change PC</string>
     <string name="update_title">Update available</string>
-    <string name="update_message">TailRemote TV %1$s is ready. Install it now?</string>
+    <string name="update_message">Tailremote Game Stream %1$s is ready. Install it now?</string>
     <string name="update_install">Install</string>
     <string name="update_later">Later</string>
-    <string name="update_allow">Allow \"Install unknown apps\" for TailRemote TV, then press Back and choose Install again.</string>
+    <string name="update_allow">Allow \"Install unknown apps\" for Tailremote Game Stream, then press Back and choose Install again.</string>
     <string name="update_downloading">Downloading update…</string>
     <string name="update_failed">The update could not be installed. Try again later.</string>
 </resources>

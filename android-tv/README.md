@@ -1,4 +1,4 @@
-# TailRemote TV (Google TV / Android TV client)
+# Tailremote Game Stream for Google TV / Android TV
 
 A small Android app that opens a TailRemote host full screen on a TV and
 forwards game controllers paired to the TV (Bluetooth or USB) to the host,

@@ -130,7 +130,7 @@ static const wchar_t *skip_argv0(const wchar_t *cmd) {
 }
 
 static void fail_msg(const wchar_t *msg, int silent) {
-    if (!silent) MessageBoxW(NULL, msg, L"TailRemote Setup", MB_OK | MB_ICONERROR);
+    if (!silent) MessageBoxW(NULL, msg, L"Tailremote Game Stream Setup", MB_OK | MB_ICONERROR);
 }
 
 static void remove_tree(const wchar_t *dir) {

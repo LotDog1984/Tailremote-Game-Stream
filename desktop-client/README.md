@@ -1,0 +1,71 @@
+# Tailremote Game Stream for Mac and Linux
+
+The desktop client for Tailremote Game Stream. It opens the stream from your
+Windows gaming PC in its own window, full screen if you like, with
+controllers, the game mouse (pointer lock) and keyboard capture.
+
+## Download
+
+From the [latest release](https://github.com/LotDog1984/Tailremote-Game-Stream/releases/latest):
+
+| Computer | File |
+| --- | --- |
+| Mac with Apple Silicon (M1 or later) | `TailremoteGameStream-mac-arm64.dmg` |
+| Mac with Intel | `TailremoteGameStream-mac-x64.dmg` |
+| Linux (most distributions) | `TailremoteGameStream-linux-x86_64.AppImage` |
+| Debian / Ubuntu | `TailremoteGameStream-linux-amd64.deb` |
+
+### First start on a Mac
+
+The app is not signed with an Apple Developer ID, so macOS blocks it the
+first time:
+
+1. Open the `.dmg` and drag **Tailremote Game Stream** to **Applications**.
+2. Open it from Applications. macOS says it can't check the app; click **Done**.
+3. Open **System Settings → Privacy & Security**, scroll down, and click
+   **Open Anyway** next to Tailremote Game Stream. Confirm with your password.
+4. When macOS asks to find devices on your local network, click **Allow**, so
+   the app can find your PC.
+
+If macOS says the app is "damaged", run this once in Terminal, then open it
+again: `xattr -dr com.apple.quarantine "/Applications/Tailremote Game Stream.app"`
+
+### Linux
+
+AppImage: `chmod +x TailremoteGameStream-linux-x86_64.AppImage`, then run it.
+Some distributions need `libfuse2` for AppImages. The `.deb` installs with
+`sudo apt install ./TailremoteGameStream-linux-amd64.deb`.
+
+## Use
+
+- **Pick your PC.** The app lists PCs found on your network (turn on Direct
+  Network or Tailscale in Tailremote Game Stream on the PC) and the ones you
+  used before. You can also type an address: `https://<pc>.<tailnet>.ts.net:7443`
+  (Tailscale) or the `http://<pc-ip>:7444/t/<code>` link from the PC (LAN).
+- **Play.** The toolbar has the app list and the stream settings: codec,
+  HDR, frame rate, bitrate and resolution. Full screen with the toolbar button
+  or the View menu; in full screen the keyboard goes to the PC, and in games
+  the game mouse locks the pointer.
+- **Change PC:** Connection → Change PC (⌘⇧H on a Mac, Ctrl+Shift+H on Linux).
+
+The streaming page comes from the PC itself, so the app always matches the
+host's features.
+
+## Updates
+
+The app checks the latest release when it starts, and from **Check for
+Updates…** in the menu. It asks before downloading; the download is HTTPS
+only, checked against its SHA-256 in `latest.json`, and the app then replaces
+itself and restarts (Mac app in a writable folder such as Applications, or an
+AppImage). A `.deb` install opens the release page instead.
+
+## Build
+
+```sh
+cd desktop-client
+npm ci
+npm test
+npm start                 # run from source
+npm run dist:mac          # on a Mac: .dmg and .zip for arm64 and x64
+npm run dist:linux        # AppImage and .deb
+```

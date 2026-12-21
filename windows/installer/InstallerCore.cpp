@@ -186,7 +186,9 @@ static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &
     PWSTR folder = nullptr;
     if (FAILED(SHGetKnownFolderPath(folderId, 0, nullptr, &folder)) || !folder)
         return;
-    auto linkPath = fs::join(folder, L"TailRemote.lnk");
+    // Remove the shortcut name older builds used, then write the new one.
+    fs::removePath(fs::join(folder, L"TailRemote.lnk"));
+    auto linkPath = fs::join(folder, L"Tailremote Game Stream.lnk");
     CoTaskMemFree(folder);
 
     ComPtr<IShellLinkW> link;
@@ -194,7 +196,7 @@ static void createShortcutAt(const KNOWNFOLDERID &folderId, const std::wstring &
         return;
     link->SetPath(targetExe.c_str());
     link->SetWorkingDirectory(fs::parentPath(targetExe).c_str());
-    link->SetDescription(L"TailRemote Remote Desktop");
+    link->SetDescription(L"Tailremote Game Stream");
     link->SetIconLocation(targetExe.c_str(), 0);
     ComPtr<IPersistFile> pf;
     if (SUCCEEDED(link.As(&pf))) {
@@ -206,6 +208,7 @@ static void removeShortcutAt(const KNOWNFOLDERID &folderId) {
     PWSTR folder = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(folderId, 0, nullptr, &folder)) && folder) {
         fs::removePath(fs::join(folder, L"TailRemote.lnk"));
+        fs::removePath(fs::join(folder, L"Tailremote Game Stream.lnk"));
         CoTaskMemFree(folder);
     }
 }
@@ -528,9 +531,9 @@ bool performInstall(const std::wstring &targetDirStr, bool installService, bool 
     constexpr auto kUninstKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TailRemote";
     setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"InstallLocation", targetDir);
     setRegSz(HKEY_LOCAL_MACHINE, kAppKey, L"Version", gVersion);
-    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayName", L"TailRemote");
+    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayName", L"Tailremote Game Stream");
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayVersion", gVersion);
-    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"Publisher", L"TailRemote");
+    setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"Publisher", L"Tailremote Game Stream");
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"DisplayIcon", hostExe);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"InstallLocation", targetDir);
     setRegSz(HKEY_LOCAL_MACHINE, kUninstKey, L"UninstallString",

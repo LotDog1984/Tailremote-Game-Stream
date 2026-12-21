@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tailremote Game Stream</title>
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.svg" alt="" width="56" height="56">
+    <div>
+      <h1>Tailremote Game Stream</h1>
+      <p class="sub">Pick the gaming PC to play on.</p>
+    </div>
+  </header>
+  <p id="error" class="error" hidden></p>
+
+  <section>
+    <h2>PCs on this network</h2>
+    <ul id="found" class="hosts"></ul>
+    <p id="searching" class="sub">Looking for PCs… Turn on <b>Direct Network</b> (LAN) or Tailscale in TailRemote on the PC.</p>
+  </section>
+
+  <section id="recentSection" hidden>
+    <h2>Recent</h2>
+    <ul id="recent" class="hosts"></ul>
+  </section>
+
+  <section>
+    <h2>Enter an address</h2>
+    <form id="manual">
+      <input id="address" type="text" autocomplete="off" spellcheck="false"
+        placeholder="https://my-pc.tail1234.ts.net:7443  or  http://192.168.1.20:7444/t/CODE">
+      <button type="submit">Connect</button>
+    </form>
+    <p class="sub">Use the Tailscale address anywhere, or the LAN / VPN link shown in TailRemote on the PC at home.</p>
+  </section>
+
+  <footer>
+    <span id="version"></span>
+    <button id="update" type="button" class="link">Check for updates</button>
+    <span class="sub">While playing: <kbd id="hk">Ctrl+Shift+H</kbd> changes PC, the toolbar has apps and stream settings.</span>
+  </footer>
+</main>
+<script src="home.js"></script>
+</body>
+</html>

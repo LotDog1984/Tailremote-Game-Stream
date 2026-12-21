@@ -146,6 +146,59 @@ jobs:
           path: out/TailremoteGameStream-tv.apk
           if-no-files-found: error
 
+  desktop:
+    name: Desktop client (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            build: npx electron-builder --mac dmg zip --arm64 --x64 --publish never
+          - name: Linux
+            os: ubuntu-latest
+            build: npx electron-builder --linux AppImage deb --x64 --publish never
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop-client
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
+
+      # Unsigned: macOS builds are ad-hoc signed (identity "-") so they run on
+      # Apple Silicon; Gatekeeper still asks once (see the guide).
+      - name: Build
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="3.0.$GITHUB_RUN_NUMBER"; fi
+          npm pkg set version="$v"
+          ${{ matrix.build }}
+          mkdir -p ../out
+          cp dist/TailremoteGameStream-mac-*.dmg dist/TailremoteGameStream-mac-*.zip ../out/ 2>/dev/null || true
+          cp dist/TailremoteGameStream-linux-*.AppImage dist/TailremoteGameStream-linux-*.deb ../out/ 2>/dev/null || true
+          ls -la ../out
+          test -n "$(ls ../out)"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
   web-tests:
     name: Viewer tests
     runs-on: ubuntu-latest
@@ -156,7 +209,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [windows, android-tv, web-tests]
+    needs: [windows, android-tv, desktop, web-tests]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -184,7 +237,10 @@ jobs:
             "platforms": {
               "windows-x64-setup": { "version": "${VERSION}", "urls": ["${base}/TailremoteGameStream-windows-x64-setup.exe"], "sha256": "$(sha TailremoteGameStream-windows-x64-setup.exe)" },
               "windows-x64": { "version": "${VERSION}", "urls": ["${base}/TailremoteGameStream-windows-x64-portable.zip"], "sha256": "$(sha TailremoteGameStream-windows-x64-portable.zip)" },
-              "android-tv": { "version": "${VERSION}", "versionCode": ${GITHUB_RUN_NUMBER}, "url": "${base}/TailremoteGameStream-tv.apk", "sha256": "$(sha TailremoteGameStream-tv.apk)" }
+              "android-tv": { "version": "${VERSION}", "versionCode": ${GITHUB_RUN_NUMBER}, "url": "${base}/TailremoteGameStream-tv.apk", "sha256": "$(sha TailremoteGameStream-tv.apk)" },
+              "mac-arm64": { "version": "${VERSION}", "url": "${base}/TailremoteGameStream-mac-arm64.zip", "sha256": "$(sha TailremoteGameStream-mac-arm64.zip)" },
+              "mac-x64": { "version": "${VERSION}", "url": "${base}/TailremoteGameStream-mac-x64.zip", "sha256": "$(sha TailremoteGameStream-mac-x64.zip)" },
+              "linux-x64-appimage": { "version": "${VERSION}", "url": "${base}/TailremoteGameStream-linux-x86_64.AppImage", "sha256": "$(sha TailremoteGameStream-linux-x86_64.AppImage)" }
             }
           }
           JSON
@@ -204,9 +260,12 @@ jobs:
 
           - Windows host: TailremoteGameStream-windows-x64-setup.exe (installer) or -portable.zip
           - Google TV / Android TV: TailremoteGameStream-tv.apk (sideload once; later versions update from inside the app)
+          - Mac client: TailremoteGameStream-mac-arm64.dmg (Apple Silicon) or -mac-x64.dmg (Intel)
+          - Linux client: TailremoteGameStream-linux-x86_64.AppImage or -linux-amd64.deb
           - Setup and testing: WINDOWS-GAMING-TEST-GUIDE.md
 
-          Unsigned test build: Windows SmartScreen will warn (More info, then Run anyway)."
+          Unsigned test build: Windows SmartScreen will warn (More info, then Run anyway).
+          On a Mac, the first time: open the app, then System Settings > Privacy & Security > Open Anyway."
           # The rolling "latest" release is what the in-app updaters read.
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
           gh release create latest dist/* --target "$GITHUB_SHA" --latest \

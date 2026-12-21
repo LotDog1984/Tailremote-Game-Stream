@@ -1,3 +1,5 @@
+<img src="web/icon.svg" alt="" width="96" align="right">
+
 # Tailremote Game Stream
 
 **Low-latency game streaming from your Windows gaming PC to a PC, Mac, Linux machine or Google TV, at home or anywhere over Tailscale.**
@@ -31,6 +33,7 @@ It is built on [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis O
 - Edit the list with `tailremote apps`, and check it with `tailremote apps list`.
 
 ### Clients
+- **Mac and Linux app** ([desktop-client/](desktop-client/README.md)): finds PCs on your network, remembers recent ones, and plays full screen with controllers, game mouse and keyboard capture. It updates itself from the releases.
 - **Any Chromium browser** on Windows, macOS or Linux. Nothing to install.
 - **Google TV / Android TV app** ([android-tv/](android-tv/README.md)):
   - It finds PCs on your network.
@@ -64,9 +67,10 @@ Limits: the Windows build is unsigned, so SmartScreen warns on first run. The
 TV APK is signed with a public test key in `android-tv/keystore/`; for your
 own private key, add the repository secrets `TV_KEYSTORE_BASE64`,
 `TV_KEYSTORE_PASSWORD`, `TV_KEY_ALIAS` and `TV_KEY_PASSWORD` (switching keys
-means uninstalling the TV app once). There is no Mac or Linux host build,
-because the game features (capture, encoders, virtual controllers) are
-Windows only; Mac and Linux connect as browser viewers.
+means uninstalling the TV app once). The Mac app is not notarized, so macOS
+asks once before opening it (see [desktop-client/README.md](desktop-client/README.md)).
+The host (the PC you play from) is Windows only, because capture, the
+hardware encoders and virtual controllers are Windows features.
 
 The full walkthrough and test checklist are in [WINDOWS-GAMING-TEST-GUIDE.md](WINDOWS-GAMING-TEST-GUIDE.md).
 

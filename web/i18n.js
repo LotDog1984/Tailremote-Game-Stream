@@ -41,7 +41,7 @@ const EN_DICT = {
   "panel.resolutionDesc": "Lower resolution needs less bitrate and encodes faster. The PC's own screen stays as it is; to change it, use Display → Host resolution or Match my screen.",
   "tv.display": "Display",
   "panel.bitrateDesc": "Higher looks sharper; lower keeps latency down on Wi-Fi or slow links. The stream still drops below this when the network is congested.",
-  "tv.menuTitle": "TailRemote",
+  "tv.menuTitle": "Tailremote Game Stream",
   "tv.resume": "Resume",
   "tv.apps": "Apps",
   "tv.settings": "Stream settings",
@@ -93,7 +93,7 @@ const EN_DICT = {
   "conn.diagNoVideo": "Connected · waiting for video…",
   "conn.diagDecode": "Connected · starting video…",
   "conn.addVirtual": "Add virtual display",
-  "conn.sameDevice": "This is your own desktop. Choose another desktop from the TailRemote menu.",
+  "conn.sameDevice": "This is your own desktop. Choose another desktop from the Tailremote Game Stream menu.",
   "conn.displayGone": "This display is no longer connected.",
   "conn.needScreenPerm": "Enable Screen Recording on the host to view its desktop.",
   "conn.noDisplay": "No display connected on this device.",
@@ -141,7 +141,7 @@ const EN_DICT = {
   "panel.off": "Off",
   "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
-  "sas.requiresUnlock": "Enable Remote Unlock in the Windows TailRemote app to send Ctrl+Alt+Del.",
+  "sas.requiresUnlock": "Enable Remote Unlock in the Tailremote Game Stream app on Windows to send Ctrl+Alt+Del.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.codec": "Codec",
   "panel.hdr": "HDR",
@@ -472,7 +472,7 @@ export function initLanguage() {
 
 export function localizeError(raw, code, status) {
   if (code === 'vdd-not-installed') {
-    return "Virtual display isn't installed yet. Add it in TailRemote on Windows.";
+    return "Virtual display isn't installed yet. Add it in Tailremote Game Stream on Windows.";
   }
   if (code === 'reverse-control') {
     return 'Another device is already controlling this host.';
