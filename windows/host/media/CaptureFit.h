@@ -46,6 +46,12 @@ inline bool isValidHevcLevel(int level) {
     }
 }
 
+// AV1: browsers advertise a nominal level-idx and decode beyond it, and
+// hardware AV1 encoders top out at 8192 pixels, so use level 6.3 limits.
+inline CaptureLimits resolveAv1Limits() {
+    return CaptureLimits{1, 35651584, 2139095040LL, 8192};
+}
+
 inline CaptureLimits resolveH264Limits(std::string_view profileLevelId) {
     struct Entry {
         int levelIdc;

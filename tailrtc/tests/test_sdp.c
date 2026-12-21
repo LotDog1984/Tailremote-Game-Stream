@@ -1,6 +1,7 @@
 #include "tailrtc_internal.h"
 #include "test_common.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static const char *k_sample_offer =
@@ -32,8 +33,78 @@ static const char *k_sample_offer =
     "a=mid:1\r\n"
     "a=sctp-port:5000\r\n";
 
+static const char *k_av1_offer =
+    "v=0\r\n"
+    "o=- 1 2 IN IP4 127.0.0.1\r\n"
+    "s=-\r\n"
+    "t=0 0\r\n"
+    "a=group:BUNDLE 0\r\n"
+    "m=video 9 UDP/TLS/RTP/SAVPF 45 46 102 49\r\n"
+    "c=IN IP4 0.0.0.0\r\n"
+    "a=ice-ufrag:remufrag\r\n"
+    "a=ice-pwd:remotepassword1234567890\r\n"
+    "a=fingerprint:sha-256 11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00\r\n"
+    "a=setup:actpass\r\n"
+    "a=mid:0\r\n"
+    "a=recvonly\r\n"
+    "a=rtcp-mux\r\n"
+    "a=rtpmap:45 AV1/90000\r\n"
+    "a=rtcp-fb:45 nack pli\r\n"
+    "a=fmtp:45 level-idx=5;profile=0;tier=0\r\n"
+    "a=rtpmap:46 rtx/90000\r\n"
+    "a=fmtp:46 apt=45\r\n"
+    "a=rtpmap:102 H264/90000\r\n"
+    "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f\r\n"
+    "a=rtpmap:49 H265/90000\r\n"
+    "a=fmtp:49 level-id=156;profile-id=1;tier-flag=0;tx-mode=SRST\r\n";
+
+static void test_av1_negotiation(void)
+{
+    tailrtc_sdp_offer_t offer;
+    /* Preferring AV1 picks it, with its RTX payload type. */
+    CHECK(tailrtc_sdp_parse_offer_ex(k_av1_offer, "AV1", &offer) == 0);
+    CHECK(offer.video_codec == TAILRTC_CODEC_AV1);
+    CHECK(offer.video_pt == 45);
+    CHECK(offer.rtx_pt == 46);
+    CHECK(offer.fb_nack_pli == 1);
+
+    const char *host_ips[] = {"127.0.0.1"};
+    tailrtc_sdp_answer_params_t ap;
+    memset(&ap, 0, sizeof(ap));
+    ap.offer = &offer;
+    ap.local_ufrag = "locufrag";
+    ap.local_pwd = "localpassword123456789012";
+    ap.local_fingerprint = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99";
+    ap.local_is_dtls_server = 1;
+    ap.video_ssrc = 0x12345678u;
+    ap.local_port = 40123;
+    ap.host_ips = host_ips;
+    ap.host_ip_count = 1;
+    char answer[4096];
+    CHECK(tailrtc_sdp_generate_answer(&ap, answer, sizeof(answer)) == 0);
+    CHECK(strstr(answer, "a=rtpmap:45 AV1/90000\r\n") != NULL);
+    CHECK(strstr(answer, "a=fmtp:45 level-idx=5;profile=0;tier=0\r\n") != NULL);
+
+    /* Without a preference the existing order is kept (H.264 first); HEVC still works. */
+    CHECK(tailrtc_sdp_parse_offer_ex(k_av1_offer, NULL, &offer) == 0);
+    CHECK(offer.video_codec == TAILRTC_CODEC_H264);
+    CHECK(tailrtc_sdp_parse_offer_ex(k_av1_offer, "H265", &offer) == 0);
+    CHECK(offer.video_codec == TAILRTC_CODEC_H265);
+
+    /* AV1 requested but only offered with an unsupported profile: fall back to H.264. */
+    char high_profile[2048];
+    const char *at = strstr(k_av1_offer, "profile=0");
+    CHECK(at != NULL);
+    size_t head = (size_t)(at - k_av1_offer);
+    memcpy(high_profile, k_av1_offer, head);
+    snprintf(high_profile + head, sizeof(high_profile) - head, "profile=1%s", at + 9);
+    CHECK(tailrtc_sdp_parse_offer_ex(high_profile, "AV1", &offer) == 0);
+    CHECK(offer.video_codec == TAILRTC_CODEC_H264);
+}
+
 int main(void)
 {
+    test_av1_negotiation();
     tailrtc_sdp_offer_t offer;
     int rc = tailrtc_sdp_parse_offer(k_sample_offer, &offer);
     CHECK(rc == 0);

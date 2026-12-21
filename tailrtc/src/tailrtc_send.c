@@ -84,6 +84,9 @@ uint32_t tailrtc_video_frame_packet_count(const tailrtc_rtp_sender_t *sender,
     if (!sender || !frame || !frame->data || frame->len == 0) {
         return 0u;
     }
+    if (frame->codec == TAILRTC_CODEC_AV1) {
+        return tailrtc_av1_packet_count(frame->data, frame->len, tailrtc_rtp_effective_max_payload(sender));
+    }
     tailrtc_nal_cursor_t cursor = { frame->data, frame->len, 0, frame->is_avcc ? 1 : 0 };
     size_t nal_len = 0;
     if (!tailrtc_nal_next(&cursor, NULL, &nal_len)) {
@@ -176,7 +179,16 @@ int tailrtc_send_video_frame_ex(tailrtc_t *rtc, const tailrtc_video_frame_t *fra
     }
 
     int pkts;
-    if (frame->codec == TAILRTC_CODEC_H265) {
+    if (frame->codec == TAILRTC_CODEC_AV1) {
+        pkts = tailrtc_av1_packetize_frame(
+            &rtc->rtp_sender,
+            frame->data, frame->len,
+            frame->rtp_timestamp_90khz,
+            frame->is_keyframe,
+            slab_acquire_cb,
+            slab_commit_cb,
+            &ctx);
+    } else if (frame->codec == TAILRTC_CODEC_H265) {
         pkts = tailrtc_h265_packetize_frame(
             &rtc->rtp_sender,
             frame->data, frame->len,

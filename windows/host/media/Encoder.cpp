@@ -81,7 +81,11 @@ void Encoder::setCodecU32(ICodecAPI* api, const GUID& prop, UINT32 val) {
 }
 
 std::vector<std::string> encoders(UINT /*vendor*/, VideoCodec codec) {
-    return {codec == VideoCodec::H265 ? "hevc_mf" : "h264_mf"};
+    switch (codec) {
+    case VideoCodec::AV1: return {"av1_mf"};
+    case VideoCodec::H265: return {"hevc_mf"};
+    default: return {"h264_mf"};
+    }
 }
 
 void Encoder::AsyncState::shutdownMftLocked(bool sentEndOfStream) {
@@ -193,6 +197,8 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     nvencVbr_ = false;
     gameMode_ = gameMode;
     const bool hevc = backend.starts_with("hevc_");
+    const bool av1 = backend.starts_with("av1_");
+    // HDR (Main10 / PQ) is produced with HEVC; AV1 streams are 8-bit SDR.
     hdr_ = hdr && hevc && !software_;
     if (!encodeDevice) encodeDevice = device;
     encodeDevice_ = encodeDevice;
@@ -237,7 +243,9 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
             return false;
     }
 
-    const GUID outSubtype = hevc ? MFVideoFormat_HEVC : MFVideoFormat_H264;
+    // MFVideoFormat_AV1 ('AV01'), spelled out so older Windows SDK headers also build.
+    static constexpr GUID kMFVideoFormatAV1 = {0x31305641, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
+    const GUID outSubtype = av1 ? kMFVideoFormatAV1 : hevc ? MFVideoFormat_HEVC : MFVideoFormat_H264;
     const GUID inSubtype = hdr_ ? MFVideoFormat_P010 : MFVideoFormat_NV12;
     MFT_REGISTER_TYPE_INFO inInfo{MFMediaType_Video, inSubtype};
     MFT_REGISTER_TYPE_INFO outInfo{MFMediaType_Video, outSubtype};
@@ -294,7 +302,7 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     }
     for (UINT32 i = 0; i < count; ++i) activates[i]->Release();
     if (activates) CoTaskMemFree(activates);
-    if (!st_->mft && software_ && !hevc) {
+    if (!st_->mft && software_ && !hevc && !av1) {
         static constexpr CLSID kMsH264EncoderMft = {
             0x6ca50344, 0x051a, 0x4ded, {0x97, 0x79, 0xa4, 0x33, 0x05, 0x16, 0x5e, 0x35}
         };
@@ -369,7 +377,7 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     applyBitrate(targetBitrate_);
     setBool(codecApi_.Get(), CODECAPI_AVLowLatencyMode, true);
     setCodecU32(codecApi_.Get(), CODECAPI_AVEncMPVDefaultBPictureCount, 0);
-    setCodecU32(codecApi_.Get(), CODECAPI_AVEncMPVGOPSize, static_cast<UINT32>(hevc ? std::min(7200, fps_ * 240) : fps_ * 4));
+    setCodecU32(codecApi_.Get(), CODECAPI_AVEncMPVGOPSize, static_cast<UINT32>((hevc || av1) ? std::min(7200, fps_ * 240) : fps_ * 4));
     setCodecU32(codecApi_.Get(), CODECAPI_AVEncCommonQualityVsSpeed, 50);
 
     ComPtr<IMFMediaType> outType;
@@ -391,7 +399,11 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     auto applyOutputType = [&]() -> HRESULT {
         outType->SetUINT32(MF_MT_TRANSFER_FUNCTION, hdr_ ? MFVideoTransFunc_2084 : sdrTransfer);
         HRESULT res = E_FAIL;
-        if (hevc) {
+        if (av1) {
+            // Hardware AV1 MFTs only produce Main profile; let the encoder pick its level.
+            outType->DeleteItem(MF_MT_MPEG2_PROFILE);
+            res = st_->mft->SetOutputType(st_->outStreamId, outType.Get(), 0);
+        } else if (hevc) {
             outType->SetUINT32(MF_MT_MPEG2_PROFILE, hdr_ ? eAVEncH265VProfile_Main_420_10 : eAVEncH265VProfile_Main_420_8);
             res = st_->mft->SetOutputType(st_->outStreamId, outType.Get(), 0);
         } else {

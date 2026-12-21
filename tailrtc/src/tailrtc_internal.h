@@ -364,6 +364,25 @@ int tailrtc_h265_packetize_frame(tailrtc_rtp_sender_t *sender,
                                  tailrtc_rtp_commit_buf_t commit_buf,
                                  void *ctx);
 
+/* AV1 RTP payload format (AOMedia "RTP Payload Format For AV1" v1.0).
+ * frame holds the temporal unit's OBUs in low-overhead bitstream format.
+ * Temporal delimiter, tile list and padding OBUs are dropped and obu_size
+ * fields are removed (each OBU element gets a LEB128 length instead).
+ * The N bit is set on the first packet when is_keyframe and the temporal
+ * unit carries a sequence header. Returns packets emitted, 0 for an empty
+ * temporal unit, or -1 on malformed input or buffer failure. */
+int tailrtc_av1_packetize_frame(tailrtc_rtp_sender_t *sender,
+                                const uint8_t *frame,
+                                size_t frame_len,
+                                uint32_t rtp_ts,
+                                int is_keyframe,
+                                tailrtc_rtp_acquire_buf_t acquire_buf,
+                                tailrtc_rtp_commit_buf_t commit_buf,
+                                void *ctx);
+
+/* Exact number of packets tailrtc_av1_packetize_frame() would emit. */
+uint32_t tailrtc_av1_packet_count(const uint8_t *frame, size_t frame_len, size_t max_payload);
+
 /* Builds an RFC 4588 RTX packet from an unencrypted original RTP packet.
  * Returns total unencrypted RTX packet length, or <0 on error. */
 int tailrtc_rtp_build_rtx_packet(const uint8_t *orig_pkt,

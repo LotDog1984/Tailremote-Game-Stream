@@ -22,7 +22,7 @@ struct IMFDXGIDeviceManager;
 struct ICodecAPI;
 
 namespace tv {
-enum class VideoCodec { H264, H265 };
+enum class VideoCodec { H264, H265, AV1 };
 
 struct EncodedPacket {
     const uint8_t* data = nullptr;
@@ -194,4 +194,6 @@ std::unique_ptr<Encoder> selectNv12Encoder(int width, int height, VideoCodec cod
                                            H264Profile h264Profile = H264Profile::Baseline, bool gameMode = false);
 void invalidateEncoderCache(std::string_view implementation);
 bool supportsHardwareHEVC();
+// True when a hardware AV1 encoder (NVENC on RTX 40+, AMF on RX 7000+, QSV on Arc) passes the low-delay probe.
+bool supportsHardwareAV1();
 } // namespace tv

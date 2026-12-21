@@ -260,7 +260,9 @@ int tailrtc_sdp_generate_answer(const tailrtc_sdp_answer_params_t *params,
     int accept_app = (params->accept_application && offer->has_application &&
                       offer->app_mline_idx >= 0);
     uint8_t vpt = offer->video_pt ? offer->video_pt : offer->h264_pt;
-    const char *codec_name = (offer->video_codec == TAILRTC_CODEC_H265) ? "H265/90000" : "H264/90000";
+    const char *codec_name = (offer->video_codec == TAILRTC_CODEC_H265) ? "H265/90000"
+                           : (offer->video_codec == TAILRTC_CODEC_AV1) ? "AV1/90000"
+                           : "H264/90000";
     uint32_t sdp_ver = params->sdp_version >= 2u ? params->sdp_version : 2u;
     size_t pos = 0;
 
@@ -390,6 +392,15 @@ int tailrtc_sdp_generate_answer(const tailrtc_sdp_answer_params_t *params,
                                "a=fmtp:%u level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=%s\r\n",
                                (unsigned)vpt,
                                offer->h264_profile_level_id) != 0) {
+                    return -1;
+                }
+            } else if (offer->video_codec == TAILRTC_CODEC_AV1) {
+                /* Echo the receiver's AV1 parameters (profile, level-idx, tier). */
+                if (offer->video_fmtp[0] != '\0' &&
+                    append_fmt(out_buf, out_cap, &pos,
+                               "a=fmtp:%u %s\r\n",
+                               (unsigned)vpt,
+                               offer->video_fmtp) != 0) {
                     return -1;
                 }
             } else if (offer->video_fmtp[0] != '\0') {

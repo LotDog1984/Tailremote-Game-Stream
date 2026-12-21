@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { probeHEVCLevel, setAudioOffer, setViewerOffer } from '../web/codec.js';
+import { probeHEVCLevel, setAudioOffer, setViewerOffer, sortVideoCodecs, supportsEfficientAV1 } from '../web/codec.js';
 
 function makePc(offerSdp, failPredicate = null) {
   const calls = [];
@@ -298,4 +298,37 @@ test('setViewerOffer scopes H265 fmtp insertion to m=video when m=audio reuses t
     assert.match(out, /a=rtpmap:35 opus\/48000\/2\r\na=fmtp:35 minptime=10;useinbandfec=1;stereo=1\r\n/);
     assert.match(out, /a=rtpmap:35 H265\/90000\r\na=fmtp:35 level-id=150;tx-mode=SRST\r\n/);
   });
+});
+
+test('sortVideoCodecs puts AV1 first and H.264 ahead of other codecs when AV1 is preferred', () => {
+  const codecs = [
+    { mimeType: 'video/VP8' },
+    { mimeType: 'video/H264', sdpFmtpLine: 'profile-level-id=42e01f;packetization-mode=1' },
+    { mimeType: 'video/AV1', sdpFmtpLine: 'level-idx=5;profile=0;tier=0' },
+    { mimeType: 'video/H265' },
+  ];
+  const sorted = sortVideoCodecs(codecs, 'AV1', true).map((c) => c.mimeType);
+  assert.equal(sorted[0], 'video/AV1');
+  assert.equal(sorted[1], 'video/H264');
+});
+
+test('supportsEfficientAV1 needs host AV1, browser AV1 and a power-efficient decoder', async () => {
+  const display = { pixelWidth: 3840, pixelHeight: 2160 };
+  const av1 = [{ mimeType: 'video/AV1' }];
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const setCaps = (result) => Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { mediaCapabilities: { decodingInfo: async () => result } },
+  });
+  try {
+    setCaps({ supported: true, smooth: true, powerEfficient: true });
+    assert.equal(await supportsEfficientAV1(['H264', 'AV1'], av1, display, 60), true);
+    assert.equal(await supportsEfficientAV1(['H264', 'H265'], av1, display, 60), false);
+    assert.equal(await supportsEfficientAV1(['AV1'], [{ mimeType: 'video/H264' }], display, 60), false);
+    setCaps({ supported: true, smooth: true, powerEfficient: false });
+    assert.equal(await supportsEfficientAV1(['AV1'], av1, display, 60), false);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+    else delete globalThis.navigator;
+  }
 });

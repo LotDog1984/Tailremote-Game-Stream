@@ -12,7 +12,8 @@ typedef struct tailrtc_s tailrtc_t;
 
 typedef enum {
     TAILRTC_CODEC_H264 = 0,
-    TAILRTC_CODEC_H265 = 1
+    TAILRTC_CODEC_H265 = 1,
+    TAILRTC_CODEC_AV1 = 2  /* frames are AV1 OBUs (low-overhead bitstream format) */
 } tailrtc_video_codec_t;
 
 typedef struct tailrtc_config_s {
@@ -93,7 +94,7 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config);
 void tailrtc_destroy(tailrtc_t *rtc);
 
 /*
- * Sets the preferred video codec ("H265", "HEVC", "H264", or NULL for default H264)
+ * Sets the preferred video codec ("AV1", "H265", "HEVC", "H264", or NULL for default H264)
  * before calling tailrtc_handle_offer().
  */
 void tailrtc_set_preferred_codec(tailrtc_t *rtc, const char *codec);

@@ -286,6 +286,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                .set("accessibility", true)
                .set("maxFps", 240);
         auto codecs = payload.addArr("codecs");
+        if (rtc.av1Supported()) codecs.push("AV1");
         if (rtc.hevcSupported()) codecs.push("H265");
         codecs.push("H264");
         payload.set("sameDevice", hostLocal && !test)

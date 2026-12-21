@@ -161,8 +161,8 @@ std::unique_ptr<Encoder> selectEncoder(ID3D11Texture2D* sample, UINT vendor, Vid
             return encoder;
         }
     }
-    if (codec == VideoCodec::H265) {
-        if (err) *err = "No hardware HEVC encoder available";
+    if (codec != VideoCodec::H264) {
+        if (err) *err = codec == VideoCodec::AV1 ? "No hardware AV1 encoder available" : "No hardware HEVC encoder available";
         return nullptr;
     }
     Candidate software{"h264_mf_software", "h264_mf_software", source};
@@ -179,8 +179,8 @@ std::unique_ptr<Encoder> selectEncoder(ID3D11Texture2D* sample, UINT vendor, Vid
 std::unique_ptr<Encoder> selectSoftwareEncoder(int width, int height, VideoCodec codec, int fps, int bitrate,
                                                std::string& implementation, const std::vector<std::string>& failed,
                                                std::string* err, H264Profile h264Profile, bool gameMode) {
-    if (codec == VideoCodec::H265) {
-        if (err) *err = "No hardware HEVC encoder available";
+    if (codec != VideoCodec::H264) {
+        if (err) *err = codec == VideoCodec::AV1 ? "No hardware AV1 encoder available" : "No hardware HEVC encoder available";
         return nullptr;
     }
     static constexpr const char* kSoftwareLabel = "h264_mf_software";
@@ -281,10 +281,25 @@ void invalidateEncoderCache(std::string_view implementation) {
     }
 }
 
+namespace {
+bool probeHardwareEncoder(VideoCodec codec, std::atomic_bool& cachedTrue, std::mutex& probeMutex);
+}
+
 bool supportsHardwareHEVC() {
     static std::atomic_bool cachedTrue{false};
-    if (cachedTrue.load(std::memory_order_acquire)) return true;
     static std::mutex probeMutex;
+    return probeHardwareEncoder(VideoCodec::H265, cachedTrue, probeMutex);
+}
+
+bool supportsHardwareAV1() {
+    static std::atomic_bool cachedTrue{false};
+    static std::mutex probeMutex;
+    return probeHardwareEncoder(VideoCodec::AV1, cachedTrue, probeMutex);
+}
+
+namespace {
+bool probeHardwareEncoder(VideoCodec codec, std::atomic_bool& cachedTrue, std::mutex& probeMutex) {
+    if (cachedTrue.load(std::memory_order_acquire)) return true;
     std::lock_guard lock(probeMutex);
     if (cachedTrue.load(std::memory_order_acquire)) return true;
     ComPtr<IDXGIFactory1> factory;
@@ -312,11 +327,12 @@ bool supportsHardwareHEVC() {
         ComPtr<ID3D11Texture2D> sample;
         if (FAILED(device->CreateTexture2D(&desc, nullptr, &sample))) continue;
         std::string impl;
-        if (selectEncoder(sample.Get(), d.VendorId, VideoCodec::H265, 60, 4000000, impl, {})) {
+        if (selectEncoder(sample.Get(), d.VendorId, codec, 60, 4000000, impl, {})) {
             cachedTrue.store(true, std::memory_order_release);
             return true;
         }
     }
     return false;
 }
+} // namespace
 } // namespace tv

@@ -1,4 +1,4 @@
-import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, isHevcDecodeFailure, setViewerOffer, sortVideoCodecs, supportsEfficientHEVC } from './codec.js';
+import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, isHevcDecodeFailure, setViewerOffer, sortVideoCodecs, supportsEfficientAV1, supportsEfficientHEVC } from './codec.js';
 export { codecName, createHevcFallbackTracker, isHevcDecodeFailure };
 import { api, getClientId } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
@@ -127,6 +127,7 @@ export function initSession({
   let suppressAutoReconnect = false;
   let startupRecoveryAttempts = 0;
   let hevcAutoFallback = false;
+  let av1AutoFallback = false;
   const hevcTracker = createHevcFallbackTracker();
   let foregroundWatchdog = null;
   let pauseResumeTimer = null;
@@ -164,6 +165,7 @@ export function initSession({
   };
   const resetHevcAutoFallback = () => {
     hevcAutoFallback = false;
+    av1AutoFallback = false;
     hevcTracker.reset();
   };
 
@@ -433,22 +435,25 @@ export function initSession({
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
             const hostCodecs = Array.isArray(getHost()?.codecs) ? getHost().codecs : [];
             const hostSupportsH264 = hostCodecs.length === 0 || hostCodecs.includes('H264');
+            // A stream that never decodes falls back AV1 -> HEVC -> H.264.
+            const failedAv1 = /av1/i.test(diagAfter?.codec || '');
             if (hevcTracker.record({
               diagBefore,
               diagAfter,
               keyframeRequested,
               codecPref: getPrefs()?.codec,
               hostSupportsH264,
-              alreadyFellBack: hevcAutoFallback,
+              alreadyFellBack: failedAv1 ? av1AutoFallback : hevcAutoFallback,
               streamReady: isStreamReady(),
             })) {
-              hevcAutoFallback = true;
+              if (failedAv1) av1AutoFallback = true;
+              else hevcAutoFallback = true;
               hevcTracker.reset();
               startupRecoveryAttempts = 0;
               clearAutoReconnect(false);
               const transfer = getTransfer?.();
               if (transfer && !transfer.hasActionToast?.()) {
-                transfer.showToast(t('net.switchedH264'), 6000);
+                transfer.showToast(t(failedAv1 ? 'net.switchedCodec' : 'net.switchedH264'), 6000);
               }
               connect();
               return;
@@ -606,11 +611,15 @@ export function initSession({
       const effectiveCodec = hevcAutoFallback && prefs.codec === 'auto' ? 'H264' : prefs.codec;
       const wantHdr = Boolean(prefs.hdr && display.hdr && (host.codecs || []).includes('H265') && effectiveCodec !== 'H264');
       const preferHdr = wantHdr && hasMain10HEVC(localCodecs);
-      const autoHEVC = !preferHdr && effectiveCodec === 'auto' &&
+      // Automatic picks the most efficient codec both ends do in hardware: AV1, then HEVC, then H.264.
+      // HDR needs HEVC Main10.
+      const autoAV1 = !preferHdr && effectiveCodec === 'auto' && !av1AutoFallback &&
+        await supportsEfficientAV1(host.codecs, localCodecs, streamGeometry, prefs.fps);
+      const autoHEVC = !preferHdr && !autoAV1 && effectiveCodec === 'auto' &&
         await supportsEfficientHEVC(host.codecs, localCodecs, streamGeometry, prefs.fps);
-      const preferred = codecName(preferHdr ? 'H265' : (effectiveCodec === 'auto' ? (autoHEVC ? 'H265' : 'H264') : effectiveCodec));
+      const preferred = codecName(preferHdr ? 'H265' : (effectiveCodec === 'auto' ? (autoAV1 ? 'AV1' : autoHEVC ? 'H265' : 'H264') : effectiveCodec));
       if (localCodecs.length && transceiver.setCodecPreferences) {
-        transceiver.setCodecPreferences(sortVideoCodecs(localCodecs, preferred, autoHEVC, preferHdr));
+        transceiver.setCodecPreferences(sortVideoCodecs(localCodecs, preferred, autoHEVC || autoAV1, preferHdr));
       }
       if (prefs.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
       const offerMeta = await setViewerOffer(pc, streamGeometry, prefs.fps, effectiveCodec, preferHdr);
@@ -630,7 +639,8 @@ export function initSession({
       if (preferHdr) {
         request.hdr = true;
         if (prefs.codec === 'auto') request.preferredCodec = 'H265';
-      } else if (autoHEVC) request.preferredCodec = 'H265';
+      } else if (autoAV1) request.preferredCodec = 'AV1';
+      else if (autoHEVC) request.preferredCodec = 'H265';
       else if (hevcAutoFallback && prefs.codec === 'auto') request.preferredCodec = 'H264';
       if (offerMeta?.hevcLevel) request.hevcLevel = offerMeta.hevcLevel;
       if (switchDirection) request.switchDirection = true;

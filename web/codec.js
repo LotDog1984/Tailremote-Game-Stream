@@ -149,6 +149,34 @@ export async function probeHEVCLevel(display, fps, requirePowerEfficient = true,
   return runProbe(`${base}-bare`, () => 'video/H265', (info) => info.supported);
 }
 
+// AV1 is preferred when the host has a hardware AV1 encoder and this device
+// decodes AV1 in hardware (power-efficient) at the stream's size and rate.
+export function hasAV1(receiverCodecs) {
+  return (receiverCodecs || []).some((c) => /^video\/av1$/i.test(c.mimeType || ''));
+}
+
+export async function supportsEfficientAV1(hostCodecs, receiverCodecs, display, fps) {
+  if (!(hostCodecs || []).includes('AV1') || !hasAV1(receiverCodecs)) return false;
+  if (!navigator.mediaCapabilities?.decodingInfo) return false;
+  const width = Math.max(2, Math.round(display.pixelWidth));
+  const height = Math.max(2, Math.round(display.pixelHeight));
+  try {
+    const info = await navigator.mediaCapabilities.decodingInfo({
+      type: 'webrtc',
+      video: {
+        contentType: 'video/AV1',
+        width,
+        height,
+        framerate: fps,
+        bitrate: Math.min(50000000, Math.round(width * height * fps * 0.08)),
+      },
+    });
+    return Boolean(info?.supported && info.powerEfficient);
+  } catch {
+    return false;
+  }
+}
+
 export async function supportsEfficientHEVC(hostCodecs, receiverCodecs, display, fps) {
   if (!hostCodecs.includes('H265') || !navigator.mediaCapabilities?.decodingInfo) return false;
   if (!hasCompatibleHEVC(receiverCodecs)) return false;
@@ -447,7 +475,7 @@ export function isHevcDecodeFailure({
     !alreadyFellBack &&
     hostSupportsH264 === true &&
     keyframeRequested === true &&
-    /h265|hevc/i.test(diagAfter.codec || '') &&
+    /h265|hevc|av1/i.test(diagAfter.codec || '') &&
     !streamReady &&
     diagAfter.framesDecoded === 0 &&
     Math.max(diagBefore.packetsLost || 0, diagAfter.packetsLost || 0) === 0 &&

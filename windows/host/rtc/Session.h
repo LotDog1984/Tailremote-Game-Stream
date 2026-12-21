@@ -23,8 +23,11 @@ struct Rtc {
     void startHevcProbe();
     bool hevcSupported() const { return hevc_.load(std::memory_order_acquire); }
     bool ensureHevcSupported();
+    bool av1Supported() const { return av1_.load(std::memory_order_acquire); }
+    bool ensureAv1Supported();
 private:
     std::atomic_bool hevc_{false};
+    std::atomic_bool av1_{false};
     std::atomic_bool probeStarted_{false};
     std::thread probeThread_;
 };

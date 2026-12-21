@@ -29,6 +29,7 @@ void Rtc::startHevcProbe() {
     probeThread_ = std::thread([this] {
         HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         ensureHevcSupported();
+        ensureAv1Supported();
         if (SUCCEEDED(hr)) CoUninitialize();
     });
 }
@@ -37,6 +38,15 @@ bool Rtc::ensureHevcSupported() {
     if (hevc_.load(std::memory_order_acquire)) return true;
     if (supportsHardwareHEVC()) {
         hevc_.store(true, std::memory_order_release);
+        return true;
+    }
+    return false;
+}
+
+bool Rtc::ensureAv1Supported() {
+    if (av1_.load(std::memory_order_acquire)) return true;
+    if (supportsHardwareAV1()) {
+        av1_.store(true, std::memory_order_release);
         return true;
     }
     return false;
@@ -306,16 +316,25 @@ bool Session::answer(const std::string& offer, const std::string& ip, bool audio
         const bool hasHevc = asksH265 ? rtc_.ensureHevcSupported() : rtc_.hevcSupported();
         const bool wantH265 = asksH265 && hasHevc;
         const bool wantMain10 = hdr && display_.hdr && wantH265;
+        // AV1 is the most efficient codec but is 8-bit SDR here, so HDR keeps HEVC Main10.
+        const bool asksAv1 = (!autoSelect && requested == "AV1") ||
+                             (autoSelect && prefUpper == "AV1" && !wantMain10);
+        const bool hasAv1 = asksAv1 && rtc_.ensureAv1Supported();
+        const bool wantAv1 = asksAv1 && hasAv1;
         if (!autoSelect && (requested == "H265" || requested == "HEVC") && !hasHevc) {
             errOut = "Unsupported host codec: " + requested;
             return false;
         }
-        if (!autoSelect && requested != "H264" && requested != "H265" && requested != "HEVC") {
+        if (!autoSelect && requested == "AV1" && !hasAv1) {
+            errOut = "Unsupported host codec: " + requested;
+            return false;
+        }
+        if (!autoSelect && requested != "H264" && requested != "H265" && requested != "HEVC" && requested != "AV1") {
             errOut = "Unsupported host codec: " + requested;
             return false;
         }
 
-        tailrtc_set_preferred_codec(transport_, wantH265 ? "H265" : "H264");
+        tailrtc_set_preferred_codec(transport_, wantAv1 ? "AV1" : wantH265 ? "H265" : "H264");
         tailrtc_set_prefer_h265_main10(transport_, wantMain10 ? 1 : 0);
         const bool tailscaleOnly = !direct && ip != "127.0.0.1" && ip != "::1";
         tailrtc_set_tailscale_only(transport_, tailscaleOnly ? 1 : 0);
@@ -335,10 +354,12 @@ bool Session::answer(const std::string& offer, const std::string& ip, bool audio
         tailrtc_stats_t st{};
         tailrtc_get_stats(transport_, &st);
         negotiatedCodec_ = st.negotiated_codec;
-        const VideoCodec encCodec = (negotiatedCodec_ == TAILRTC_CODEC_H265) ? VideoCodec::H265 : VideoCodec::H264;
+        const VideoCodec encCodec = negotiatedCodec_ == TAILRTC_CODEC_AV1 ? VideoCodec::AV1
+                                  : negotiatedCodec_ == TAILRTC_CODEC_H265 ? VideoCodec::H265
+                                  : VideoCodec::H264;
         const H264Profile h264Profile = h264ProfileFromLevelId(st.negotiated_profile_level_id);
-        const CaptureLimits limits = (encCodec == VideoCodec::H265)
-            ? resolveHevcLimits(st.negotiated_fmtp, hevcLevel)
+        const CaptureLimits limits = encCodec == VideoCodec::AV1 ? resolveAv1Limits()
+            : encCodec == VideoCodec::H265 ? resolveHevcLimits(st.negotiated_fmtp, hevcLevel)
             : resolveH264Limits(st.negotiated_profile_level_id);
         fitPolicy_ = CaptureFitPolicy{limits, maxWidth, maxHeight};
         const int nativeW = std::max(2, static_cast<int>(std::max<LONG>(0, display_.bounds.right - display_.bounds.left)));

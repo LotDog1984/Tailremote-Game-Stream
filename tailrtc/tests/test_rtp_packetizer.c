@@ -722,8 +722,147 @@ static void test_playout_delay_rtt_wire_extension(void)
     free(cap);
 }
 
+
+static size_t av1_write_leb128_for_test(uint8_t *out, size_t value)
+{
+    size_t n = 0;
+    do {
+        uint8_t byte = (uint8_t)(value & 0x7Fu);
+        value >>= 7;
+        if (value) byte |= 0x80u;
+        out[n++] = byte;
+    } while (value);
+    return n;
+}
+
+/* Reassembles AV1 RTP payloads the way libwebrtc's depacketizer does and
+ * returns the OBUs (header byte + payload, size field stripped) concatenated. */
+static size_t av1_reassemble(const cap_ctx_t *cap, int first, int count, size_t hdr_len,
+                             uint8_t *out, size_t out_cap, int *n_obus)
+{
+    size_t out_len = 0;
+    int expect_cont = 0;
+    *n_obus = 0;
+    for (int k = first; k < first + count; k++) {
+        const uint8_t *pl = cap->pkts[k] + hdr_len;
+        size_t len = cap->lens[k] - hdr_len;
+        CHECK(len >= 1);
+        uint8_t agg = pl[0];
+        CHECK(((agg & 0x80u) != 0) == (expect_cont != 0));
+        CHECK((agg & 0x30u) == 0); /* W=0: every element carries a length */
+        size_t off = 1;
+        int idx = 0;
+        while (off < len) {
+            uint64_t sz = 0;
+            int shift = 0;
+            uint8_t b;
+            do {
+                CHECK(off < len);
+                b = pl[off++];
+                sz |= (uint64_t)(b & 0x7Fu) << shift;
+                shift += 7;
+            } while (b & 0x80u);
+            CHECK(sz <= len - off);
+            if (!(idx == 0 && (agg & 0x80u))) (*n_obus)++;
+            CHECK(out_len + sz <= out_cap);
+            memcpy(out + out_len, pl + off, (size_t)sz);
+            out_len += (size_t)sz;
+            off += (size_t)sz;
+            idx++;
+        }
+        expect_cont = (agg & 0x40u) != 0;
+    }
+    CHECK(!expect_cont);
+    return out_len;
+}
+
+static void test_av1_packetization(void)
+{
+    tailrtc_rtp_sender_t sender;
+    tailrtc_rtp_sender_init(&sender, 0x01020304u, 45, 1180);
+    const size_t hdr_len = tailrtc_rtp_sender_header_len(&sender);
+    const size_t max_pay = tailrtc_rtp_effective_max_payload(&sender);
+
+    cap_ctx_t *cap = (cap_ctx_t *)calloc(1, sizeof(*cap));
+    CHECK(cap != NULL);
+    tailrtc_slab_init(&cap->slab);
+
+    /* Keyframe temporal unit: TD + sequence header + 5000-byte frame OBU (2-byte LEB128 size). */
+    static uint8_t tu[2 + 2 + 10 + 3 + 5000];
+    size_t n = 0;
+    tu[n++] = 0x12; tu[n++] = 0x00;                 /* temporal delimiter, size 0 */
+    tu[n++] = 0x0A; tu[n++] = 10;                   /* sequence header, has_size, 10 bytes */
+    for (int i = 0; i < 10; i++) tu[n++] = (uint8_t)(0xA0 + i);
+    tu[n++] = 0x32; tu[n++] = (uint8_t)(0x80 | (5000 & 0x7F)); tu[n++] = (uint8_t)(5000 >> 7); /* frame OBU */
+    for (int i = 0; i < 5000; i++) tu[n++] = (uint8_t)(i * 7);
+    CHECK(n == sizeof(tu));
+
+    uint32_t predicted = tailrtc_av1_packet_count(tu, n, max_pay);
+    int pkts = tailrtc_av1_packetize_frame(&sender, tu, n, 9000, 1, test_acquire, test_commit, cap);
+    CHECK(pkts > 0 && (uint32_t)pkts == predicted);
+    CHECK(pkts == cap->count);
+    CHECK(pkts == 5); /* 5016 payload bytes over ~1150-byte packets */
+
+    for (int k = 0; k < pkts; k++) {
+        CHECK(cap->lens[k] <= hdr_len + max_pay);
+        const int marker = (cap->pkts[k][1] & 0x80u) != 0;
+        CHECK(marker == (k == pkts - 1));
+        CHECK(((cap->pkts[k][hdr_len] & 0x08u) != 0) == (k == 0)); /* N bit on first packet only */
+    }
+
+    static uint8_t rebuilt[6000];
+    int n_obus = 0;
+    size_t rlen = av1_reassemble(cap, 0, pkts, hdr_len, rebuilt, sizeof(rebuilt), &n_obus);
+    CHECK(n_obus == 2); /* temporal delimiter dropped */
+    CHECK(rlen == 1 + 10 + 1 + 5000);
+    CHECK(rebuilt[0] == 0x08); /* sequence header, size bit cleared */
+    CHECK(memcmp(rebuilt + 1, tu + 4, 10) == 0);
+    CHECK(rebuilt[11] == 0x30); /* frame OBU, size bit cleared */
+    CHECK(memcmp(rebuilt + 12, tu + 17, 5000) == 0);
+
+    /* Small delta frame with an extension header and no size field: one packet, no N bit. */
+    cap->count = 0;
+    const uint8_t delta[] = {0x34, 0x28, 1, 2, 3, 4, 5}; /* frame OBU + extension, no size */
+    pkts = tailrtc_av1_packetize_frame(&sender, delta, sizeof(delta), 12000, 0, test_acquire, test_commit, cap);
+    CHECK(pkts == 1 && cap->count == 1);
+    CHECK((cap->pkts[0][1] & 0x80u) != 0);
+    CHECK(cap->pkts[0][hdr_len] == 0x00);
+    rlen = av1_reassemble(cap, 0, 1, hdr_len, rebuilt, sizeof(rebuilt), &n_obus);
+    CHECK(n_obus == 1 && rlen == sizeof(delta) && memcmp(rebuilt, delta, sizeof(delta)) == 0);
+
+    /* Keyframe flag without a sequence header must not set N. */
+    cap->count = 0;
+    pkts = tailrtc_av1_packetize_frame(&sender, delta, sizeof(delta), 15000, 1, test_acquire, test_commit, cap);
+    CHECK(pkts == 1 && (cap->pkts[0][hdr_len] & 0x08u) == 0);
+
+    /* Only a temporal delimiter: nothing to send. Malformed sizes are rejected. */
+    const uint8_t only_td[] = {0x12, 0x00};
+    CHECK(tailrtc_av1_packetize_frame(&sender, only_td, sizeof(only_td), 1, 0, test_acquire, test_commit, cap) == 0);
+    const uint8_t bad[] = {0x32, 0x40, 1, 2};
+    CHECK(tailrtc_av1_packetize_frame(&sender, bad, sizeof(bad), 1, 0, test_acquire, test_commit, cap) == -1);
+    const uint8_t forbidden[] = {0xB2, 0x00};
+    CHECK(tailrtc_av1_packetize_frame(&sender, forbidden, sizeof(forbidden), 1, 0, test_acquire, test_commit, cap) == -1);
+
+    /* Element boundaries at every size from 1 to 3 packets still reassemble exactly. */
+    for (size_t sz = 1; sz < 3 * max_pay; sz += 37) {
+        static uint8_t buf[2 + 3 * 1500 + 8];
+        size_t m = 0;
+        buf[m++] = 0x0A; buf[m++] = 3; buf[m++] = 1; buf[m++] = 2; buf[m++] = 3;
+        buf[m++] = 0x32;
+        m += av1_write_leb128_for_test(buf + m, sz);
+        for (size_t i = 0; i < sz; i++) buf[m++] = (uint8_t)i;
+        cap->count = 0;
+        pkts = tailrtc_av1_packetize_frame(&sender, buf, m, 20000, 1, test_acquire, test_commit, cap);
+        CHECK(pkts > 0 && (uint32_t)pkts == tailrtc_av1_packet_count(buf, m, max_pay));
+        rlen = av1_reassemble(cap, 0, pkts, hdr_len, rebuilt, sizeof(rebuilt), &n_obus);
+        CHECK(n_obus == 2 && rlen == 4 + 1 + sz);
+    }
+    free(cap);
+}
+
 int main(void)
 {
+    test_av1_packetization();
     test_h264_and_h265_packetization();
     test_exact_packet_count_and_atomic_admission();
     test_oversized_frame_triggers_bitrate_stepdown();

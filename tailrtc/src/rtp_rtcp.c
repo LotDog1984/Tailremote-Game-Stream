@@ -719,3 +719,212 @@ void tailrtc_rtcp_parse_compound(const uint8_t *pkt,
         off += pkt_bytes;
     }
 }
+
+/* ---------------------------------------------------------------------------
+ * AV1 (AOMedia RTP Payload Format for AV1 v1.0)
+ * ------------------------------------------------------------------------- */
+
+#define AV1_OBU_SEQUENCE_HEADER 1u
+#define AV1_OBU_TEMPORAL_DELIMITER 2u
+#define AV1_OBU_TILE_LIST 8u
+#define AV1_OBU_PADDING 15u
+#define AV1_MAX_OBUS 64u
+
+#define AV1_AGG_Z 0x80u /* first element continues an OBU from the previous packet */
+#define AV1_AGG_Y 0x40u /* last element continues in the next packet */
+#define AV1_AGG_N 0x08u /* first packet of a coded video sequence */
+
+typedef struct av1_obu_s {
+    uint8_t header[2]; /* obu_header (size bit cleared) + optional extension */
+    size_t header_len;
+    const uint8_t *payload;
+    size_t payload_len;
+} av1_obu_t;
+
+static size_t av1_leb128_size(size_t value)
+{
+    size_t n = 1;
+    while (value >= 0x80u) {
+        value >>= 7;
+        n++;
+    }
+    return n;
+}
+
+static size_t av1_write_leb128(uint8_t *out, size_t value)
+{
+    size_t n = 0;
+    do {
+        uint8_t byte = (uint8_t)(value & 0x7Fu);
+        value >>= 7;
+        if (value) byte |= 0x80u;
+        out[n++] = byte;
+    } while (value);
+    return n;
+}
+
+static int av1_read_leb128(const uint8_t *p, size_t avail, uint64_t *value, size_t *used)
+{
+    uint64_t v = 0;
+    for (size_t i = 0; i < 8 && i < avail; i++) {
+        v |= (uint64_t)(p[i] & 0x7Fu) << (7u * i);
+        if (!(p[i] & 0x80u)) {
+            *value = v;
+            *used = i + 1;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+/* Splits a temporal unit into the OBUs worth sending. Returns count or -1. */
+static int av1_parse_obus(const uint8_t *buf, size_t len, av1_obu_t *out, size_t cap, int *has_seq_hdr)
+{
+    size_t off = 0;
+    int count = 0;
+    *has_seq_hdr = 0;
+    while (off < len) {
+        const uint8_t h = buf[off];
+        if (h & 0x80u) return -1; /* forbidden bit */
+        const uint8_t type = (uint8_t)((h >> 3) & 0x0Fu);
+        const int has_ext = (h & 0x04u) != 0;
+        const int has_size = (h & 0x02u) != 0;
+        size_t hdr_len = has_ext ? 2u : 1u;
+        if (off + hdr_len > len) return -1;
+        size_t pos = off + hdr_len;
+        size_t payload_len;
+        if (has_size) {
+            uint64_t sz = 0;
+            size_t used = 0;
+            if (av1_read_leb128(buf + pos, len - pos, &sz, &used) != 0) return -1;
+            pos += used;
+            if (sz > (uint64_t)(len - pos)) return -1;
+            payload_len = (size_t)sz;
+        } else {
+            payload_len = len - pos; /* only the last OBU may omit its size */
+        }
+        if (type != AV1_OBU_TEMPORAL_DELIMITER && type != AV1_OBU_TILE_LIST && type != AV1_OBU_PADDING) {
+            if ((size_t)count >= cap) return -1;
+            av1_obu_t *o = &out[count++];
+            o->header[0] = (uint8_t)(h & ~0x02u);
+            o->header[1] = has_ext ? buf[off + 1] : 0u;
+            o->header_len = hdr_len;
+            o->payload = buf + pos;
+            o->payload_len = payload_len;
+            if (type == AV1_OBU_SEQUENCE_HEADER) *has_seq_hdr = 1;
+        }
+        off = pos + payload_len;
+    }
+    return count;
+}
+
+static void av1_copy_element(uint8_t *dst, const av1_obu_t *o, size_t from, size_t n)
+{
+    while (n > 0 && from < o->header_len) {
+        *dst++ = o->header[from++];
+        n--;
+    }
+    if (n > 0) memcpy(dst, o->payload + (from - o->header_len), n);
+}
+
+/* Lays out packets; with sender == NULL it only counts them. */
+static int av1_layout(tailrtc_rtp_sender_t *sender,
+                      const av1_obu_t *obus,
+                      int n_obus,
+                      int set_n_bit,
+                      size_t max_pay,
+                      uint32_t rtp_ts,
+                      tailrtc_rtp_acquire_buf_t acquire_buf,
+                      tailrtc_rtp_commit_buf_t commit_buf,
+                      void *ctx)
+{
+    if (max_pay < 3u) return -1;
+    int i = 0;
+    size_t off = 0;
+    int pkts = 0;
+    while (i < n_obus) {
+        uint8_t agg = off > 0 ? AV1_AGG_Z : 0u;
+        if (pkts == 0 && set_n_bit) agg |= AV1_AGG_N;
+        size_t hdr_len = 0;
+        uint8_t *buf = NULL;
+        if (sender) {
+            size_t cap = 0;
+            hdr_len = tailrtc_rtp_sender_header_len(sender);
+            buf = acquire_buf(ctx, &cap);
+            if (!buf || cap < hdr_len + max_pay) return -1;
+        }
+        size_t used = 1; /* aggregation header */
+        while (i < n_obus) {
+            const av1_obu_t *o = &obus[i];
+            const size_t elen = o->header_len + o->payload_len;
+            const size_t rem = elen - off;
+            const size_t space = max_pay - used;
+            if (space < 2u) break; /* room for a length byte and one data byte */
+            size_t chunk = rem;
+            if (av1_leb128_size(chunk) + chunk > space) {
+                chunk = space - av1_leb128_size(space);
+                while (chunk > 0 && av1_leb128_size(chunk) + chunk > space) chunk--;
+                if (chunk == 0) break;
+            }
+            if (buf) {
+                used += av1_write_leb128(buf + hdr_len + used, chunk);
+                av1_copy_element(buf + hdr_len + used, o, off, chunk);
+            } else {
+                used += av1_leb128_size(chunk);
+            }
+            used += chunk;
+            off += chunk;
+            if (off == elen) {
+                i++;
+                off = 0;
+            } else {
+                agg |= AV1_AGG_Y;
+                break;
+            }
+        }
+        const int marker = (i == n_obus);
+        if (buf) {
+            write_rtp_header(sender, buf, marker, sender->seq++, rtp_ts);
+            buf[hdr_len] = agg;
+            if (commit_buf(ctx, hdr_len + used) != 0) return -1;
+            sender->packets_sent++;
+            sender->octets_sent += (uint32_t)used;
+            sender->last_rtp_ts = rtp_ts;
+        }
+        pkts++;
+    }
+    return pkts;
+}
+
+uint32_t tailrtc_av1_packet_count(const uint8_t *frame, size_t frame_len, size_t max_payload)
+{
+    av1_obu_t obus[AV1_MAX_OBUS];
+    int has_seq = 0;
+    if (!frame || frame_len == 0) return 0u;
+    int n = av1_parse_obus(frame, frame_len, obus, AV1_MAX_OBUS, &has_seq);
+    if (n <= 0) return 0u;
+    int pkts = av1_layout(NULL, obus, n, 0, max_payload, 0, NULL, NULL, NULL);
+    return pkts < 0 ? UINT32_MAX : (uint32_t)pkts;
+}
+
+int tailrtc_av1_packetize_frame(tailrtc_rtp_sender_t *sender,
+                                const uint8_t *frame,
+                                size_t frame_len,
+                                uint32_t rtp_ts,
+                                int is_keyframe,
+                                tailrtc_rtp_acquire_buf_t acquire_buf,
+                                tailrtc_rtp_commit_buf_t commit_buf,
+                                void *ctx)
+{
+    if (!sender || !frame || frame_len == 0 || !acquire_buf || !commit_buf) {
+        return -1;
+    }
+    av1_obu_t obus[AV1_MAX_OBUS];
+    int has_seq = 0;
+    int n = av1_parse_obus(frame, frame_len, obus, AV1_MAX_OBUS, &has_seq);
+    if (n < 0) return -1;
+    if (n == 0) return 0;
+    return av1_layout(sender, obus, n, is_keyframe && has_seq,
+                      tailrtc_rtp_effective_max_payload(sender), rtp_ts,
+                      acquire_buf, commit_buf, ctx);
+}
