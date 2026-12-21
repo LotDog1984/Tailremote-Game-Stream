@@ -12,6 +12,7 @@ const path = require('path');
 const { createStore, normalizeHostUrl } = require('./store');
 const { startDiscovery } = require('./discovery');
 const updater = require('./updater');
+const { startNativePads } = require('./native-pads');
 
 // Hardware HEVC/AV1 decode for WebRTC where the platform has it; keep the
 // stream running at full rate when the window is in the background.
@@ -37,6 +38,7 @@ let hostName = '';
 let discovered = [];
 let stopDiscovery = null;
 let updateBusy = false;
+let nativePads = null;
 
 function isHomeUrl(url) {
   return url.startsWith('file:') && decodeURIComponent(new URL(url).pathname).endsWith('/home/index.html');
@@ -279,6 +281,12 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     store = createStore(app.getPath('userData'));
+    nativePads = startNativePads(app, (json) => {
+      if (win && !win.isDestroyed()) win.webContents.send('gamepads', json);
+    });
+    ipcMain.on('gamepads:native', (event) => {
+      event.returnValue = Boolean(nativePads);
+    });
     installPermissions();
     installIpc();
     buildMenu();
@@ -286,4 +294,5 @@ if (!app.requestSingleInstanceLock()) {
     setTimeout(() => checkForUpdates(false), 8000);
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => nativePads?.stop());
 }

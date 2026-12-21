@@ -93,9 +93,14 @@ const sameState = (a, b) =>
 // The Android TV app reads controllers natively and exposes them as
 // window.TailRemoteAndroid, because the Gamepad API is unreliable in a WebView
 // and missing on plain-HTTP (LAN mode) pages.
+// Apps that read controllers natively expose them here: the Android app
+// (TailRemoteAndroid) and the Mac app (tailremoteDesktop).
 function nativeBridge() {
-  const bridge = typeof window !== 'undefined' ? window.TailRemoteAndroid : null;
-  return bridge && typeof bridge.gamepads === 'function' ? bridge : null;
+  if (typeof window === 'undefined') return null;
+  for (const bridge of [window.TailRemoteAndroid, window.tailremoteDesktop]) {
+    if (bridge && typeof bridge.gamepads === 'function') return bridge;
+  }
+  return null;
 }
 
 export function readNativeGamepads(bridge = nativeBridge()) {
@@ -109,6 +114,7 @@ export function readNativeGamepads(bridge = nativeBridge()) {
   if (!Array.isArray(list)) return [];
   return list.map((p) => ({
     index: p.index,
+    id: typeof p.id === 'string' ? p.id : 'Controller',
     connected: true,
     mapping: 'standard',
     native: true,
@@ -197,7 +203,7 @@ export function createGamepadBridge({
       if (entry.slot !== index) continue;
       if (entry.pad?.native) {
         try {
-          return Boolean(nativeBridge()?.rumble(entry.pad.index, strong, weak));
+          return Boolean(nativeBridge()?.rumble?.(entry.pad.index, strong, weak));
         } catch {
           return false;
         }

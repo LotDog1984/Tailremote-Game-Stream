@@ -165,6 +165,18 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # Controller reader (GameController framework), universal binary.
+      - name: Build controller helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p native/build
+          swiftc -O -target arm64-apple-macos11 native/gamepads.swift -o native/build/gamepads-arm64
+          swiftc -O -target x86_64-apple-macos10.15 native/gamepads.swift -o native/build/gamepads-x64
+          lipo -create native/build/gamepads-arm64 native/build/gamepads-x64 -output native/build/gamepads
+          codesign --force --sign - native/build/gamepads
+          lipo -info native/build/gamepads
+
       # Unsigned: macOS builds are ad-hoc signed (identity "-") so they run on
       # Apple Silicon; Gatekeeper still asks once (see the guide).
       - name: Build

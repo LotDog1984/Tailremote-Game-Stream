@@ -30,6 +30,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "native-pads.js",
       "updater.js",
       "discovery.js",
       "store.js",
@@ -47,8 +48,12 @@
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "artifactName": "TailremoteGameStream-mac-${arch}.${ext}",
+      "extraResources": [
+        { "from": "native/build/gamepads", "to": "gamepads" }
+      ],
       "extendInfo": {
         "NSLocalNetworkUsageDescription": "Tailremote Game Stream looks for gaming PCs on your network.",
+        "NSBluetoothAlwaysUsageDescription": "Tailremote Game Stream reads your Bluetooth game controllers and sends them to your PC.",
         "NSBonjourServices": [
           "_tailremote-gs._tcp"
         ]

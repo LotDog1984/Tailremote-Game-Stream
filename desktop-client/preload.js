@@ -3,6 +3,13 @@
 // a PC's viewer page only gets "change PC" (the main process checks the sender).
 const { contextBridge, ipcRenderer } = require('electron');
 
+// On macOS the app reads controllers itself (Chromium misses some Bluetooth
+// pads); the latest state arrives from the main process.
+const nativePads = ipcRenderer.sendSync('gamepads:native') === true;
+let padsJson = '[]';
+if (nativePads) ipcRenderer.on('gamepads', (_e, json) => { padsJson = typeof json === 'string' ? json : '[]'; });
+const padApi = nativePads ? { gamepads: () => padsJson, rumble: () => false } : {};
+
 if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('tailremoteDesktop', {
     state: () => ipcRenderer.invoke('home:state'),
@@ -10,9 +17,11 @@ if (location.protocol === 'file:') {
     forget: (url) => ipcRenderer.invoke('home:forget', url),
     checkUpdate: () => ipcRenderer.invoke('home:checkUpdate'),
     onHosts: (fn) => ipcRenderer.on('hosts', (_e, hosts) => fn(hosts)),
+    ...padApi,
   });
 } else {
   contextBridge.exposeInMainWorld('tailremoteDesktop', {
     changeHost: () => ipcRenderer.send('viewer:changeHost'),
+    ...padApi,
   });
 }

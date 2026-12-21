@@ -69,7 +69,20 @@ async function init() {
 function watchPads() {
   const out = $('pads');
   const render = () => {
-    const pads = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
+    let pads;
+    if (typeof window.tailremoteDesktop?.gamepads === 'function') {
+      try {
+        pads = JSON.parse(window.tailremoteDesktop.gamepads()).map((p) => ({
+          id: p.id || 'Controller',
+          mapping: 'standard',
+          buttons: (p.buttons || []).map((v) => ({ pressed: v > 0.5 })),
+        }));
+      } catch {
+        pads = [];
+      }
+    } else {
+      pads = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean);
+    }
     if (!pads.length) {
       out.textContent = 'No controller seen yet. Press any button on your controller to test it here.';
       return;
