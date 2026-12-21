@@ -37,6 +37,25 @@ the viewer sends raw relative movement (without OS acceleration where the
 browser supports it), which is what first-person games read. Press the same
 shortcut or **Esc** to release it.
 
+## Game mode
+
+Turn on **Game mode** in the stream panel. The Windows host then limits the
+encoder's rate-control buffer to about one frame, so a scene cut or explosion
+cannot produce a frame that takes several frame times to send. Text may look
+slightly softer for a moment after big changes; leave it off for desktop work.
+
+## High refresh rates
+
+Windows hosts accept 144, 165 and 240 fps. The viewer offers them when both
+the host display (or virtual display) and the viewer's screen run that fast.
+
+## Google TV / Android TV
+
+The TailRemote TV app ([android-tv/](../android-tv/README.md)) reads
+controllers natively and passes them to the viewer, so controllers work there
+in LAN mode too. Desktop browsers only expose controllers on HTTPS pages, which
+means Tailscale mode.
+
 ## Wire format
 
 | Opcode | Direction | Layout (little endian) |

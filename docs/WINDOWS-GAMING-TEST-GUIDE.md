@@ -100,8 +100,8 @@ Then in the viewer:
       should appear and react. If the viewer shows "Controllers need ViGEmBus",
       install ViGEmBus and reconnect.
 - [ ] **Two controllers:** a second controller becomes a second Xbox pad.
-- [ ] **Rumble:** in `joy.cpl` → Properties, or in a game, rumble plays on the
-      viewer's controller (Chromium browsers and the TV app).
+- [ ] **Rumble:** in a game with vibration, rumble plays on the viewer's
+      controller (Chromium browsers and the TV app).
 - [ ] **Unplug:** disconnecting the controller removes the Xbox pad on the PC
       within a moment. Closing the viewer removes all of them.
 - [ ] **Google TV:** the app connects, the remote's Back button (twice)
