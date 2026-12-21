@@ -35,7 +35,8 @@ bool parseBitrateLimit(JsonVal body, int& out, std::string* err = nullptr) {
         if (err) *err = "Expected an integer bitrate limit";
         return false;
     }
-    out = int(std::clamp(value.num(), 1., 50.)) * 1000000;
+    // Viewers may ask for up to 150 Mbps (the Bitrate slider); bandwidth estimation still lowers it on a congested link.
+    out = int(std::clamp(value.num(), 1., 150.)) * 1000000;
     return true;
 }
 struct StreamOptions {
@@ -142,6 +143,18 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         if (!offer["displayID"].isString()) return replyError(res, "Missing displayID", 400);
         const auto displayID = offer.str("displayID");
         const bool showCursor = offer.boolean("showCursor", false);
+        // A stream for a launcher app only starts while that app runs; otherwise the
+        // viewer goes back to its app list.
+        std::string appId = offer.str("app");
+        if (appId == apps::kDesktopId) appId.clear();
+        if (!appId.empty()) {
+            const auto running = state.appRunner.current();
+            if (!running.running || running.id != appId) {
+                auto doc = MutJsonDoc::object();
+                doc.root().set("code", "app-not-running").set("error", "The app is no longer running.");
+                return reply(res, doc, 409);
+            }
+        }
         std::string clientId;
         if (offer["clientId"].isString()) {
             clientId = offer.str("clientId");
@@ -201,7 +214,7 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 rejectStatus = 401;
                 rejectMsg = "Authentication required.";
             } else {
-                sessions.emplace(key, Active{owner, ip, clientId, isDirect, session});
+                sessions.emplace(key, Active{owner, ip, clientId, isDirect, session, appId});
                 idleSince.reset();
             }
         }

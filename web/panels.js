@@ -485,6 +485,16 @@ export function installPanels({
     });
   }
 
+  // Bitrate slider: 'auto' or a ceiling in Mbps, applied to the running stream.
+  function setBitrate(value) {
+    const currentPrefs = getPrefs();
+    if (!currentPrefs || currentPrefs.bitrate === value) return;
+    currentPrefs.bitrate = value;
+    save();
+    if (currentPrefs.dataSaver) return;
+    updateLiveStream({ updateBitrate: true, maxBitrateMbps: streamMode(currentPrefs).maxBitrateMbps });
+  }
+
   $('qualityButton').onclick = () => {
     if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
     const streamPanel = renderStreamPanel({
@@ -503,6 +513,7 @@ export function installPanels({
       availableFps,
       preference,
       setDataSaver,
+      setBitrate,
       refreshHud,
       subscribeRtcStats,
       getLatestRtcStats,

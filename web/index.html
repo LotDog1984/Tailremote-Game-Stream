@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="modulepreload" href="/app.js" />
     <link rel="modulepreload" href="/api.js" />
+    <link rel="modulepreload" href="/apps.js" />
     <link rel="modulepreload" href="/codec.js" />
     <link rel="modulepreload" href="/display-mode.js" />
     <link rel="modulepreload" href="/display-switcher.js" />
@@ -29,6 +30,7 @@
     <link rel="modulepreload" href="/presentation-watchdog.js" />
     <link rel="modulepreload" href="/session.js" />
     <link rel="modulepreload" href="/transfer.js" />
+    <link rel="modulepreload" href="/tv.js" />
     <link rel="modulepreload" href="/transfer-clipboard.js" />
     <link rel="modulepreload" href="/transfer-queue.js" />
     <link rel="modulepreload" href="/zoom.js" />
@@ -174,12 +176,27 @@
           </div>
         </div>
       </div>
+      <section id="appPicker" hidden aria-labelledby="appPickerTitle">
+        <div class="appPickerInner">
+          <h1 id="appPickerTitle">Apps</h1>
+          <div id="appGrid" role="group"></div>
+          <p id="appPickerNotice" class="appPickerNotice" role="status" hidden></p>
+          <button id="appQuitButton" type="button" hidden>Quit app</button>
+        </div>
+      </section>
       <nav id="toolbar" aria-label="Desktop controls" data-i18n-aria="toolbar.aria">
         <button id="pinBarButton" class="iconOnly" aria-pressed="false" aria-label="Pin toolbar" data-i18n-aria="toolbar.pin" title="Pin toolbar (keep visible)" data-i18n-title="toolbar.pinTitle">
           <svg class="icon pinIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5.5 2.75h5l-.75 4 1.75 2H4.5l1.75-2-.75-4Z" />
             <path d="M8 8.75v4.5" />
           </svg>
+        </button>
+        <button id="appsButton" hidden aria-label="Apps" data-i18n-aria="toolbar.apps" title="Back to the app list" data-i18n-title="toolbar.appsTitle">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" />
+            <rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" />
+          </svg>
+          <span class="btnLabel" data-i18n="toolbar.apps">Apps</span>
         </button>
         <button id="displayButton" aria-haspopup="dialog" aria-expanded="false">
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

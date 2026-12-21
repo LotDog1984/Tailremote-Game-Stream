@@ -703,6 +703,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     srv.Get("/api/displays/{id}/modes",displayModeRoute);
     srv.Post("/api/displays/{id}/mode",displayModeRoute);
     registerSessionRoutes(srv, isDirect, state);
+    registerAppRoutes(srv, isDirect, state);
     srv.Get("/icon-180.png", [web](const Req&, Res& res){
         if (res.file(fs::join(web, L"icon-180.png"), "image/png")) return;
         auto png = cachedAppleTouchIconPng();

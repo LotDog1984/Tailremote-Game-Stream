@@ -6,6 +6,7 @@
 #include "SettingsStore.h"
 #include "Tailnet.h"
 #include "WakeOnLAN.h"
+#include "apps/AppRunner.h"
 #include <windows.h>
 #include <shellapi.h>
 #include <winhttp.h>
@@ -95,11 +96,35 @@ void printHelp() {
         "                                     Create or resize the virtual display\n"
         "  tailremote display remove          Remove the virtual display\n"
         "  tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
+        "  tailremote apps                    Edit the game/app list shown in the viewer (apps.json)\n"
+        "  tailremote apps list               Check apps.json and list the apps viewers will see\n"
         "  tailremote --help                  Show this help message\n"
         "\n"
         "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
         stdout);
     std::fflush(stdout);
+}
+
+int runApps(const std::vector<std::string>& args) {
+    if (args.size() >= 3 && args[2] == "list") {
+        const auto parsed = apps::loadApps();
+        std::printf("%s\n", utf8(apps::appsJsonPath()).c_str());
+        std::printf("  Desktop\n");
+        for (const auto& a : parsed.apps) {
+            std::printf("  %s  [%s]%s\n    %s\n", a.name.c_str(), a.id.c_str(), a.detached ? " (detached)" : "", a.cmd.c_str());
+        }
+        for (const auto& w : parsed.warnings) std::fprintf(stderr, "Warning: %s\n", w.c_str());
+        std::fflush(stdout);
+        return parsed.warnings.empty() ? 0 : 1;
+    }
+    if (args.size() >= 3) return fail("Usage: tailremote apps [list]");
+    const auto path = apps::ensureAppsJson();
+    if (path.empty()) return fail("Could not create apps.json in your AppData folder.");
+    std::printf("Opening %s\nSave it, then reopen the app list in the viewer. Check it with `tailremote apps list`.\n",
+                utf8(path).c_str());
+    std::fflush(stdout);
+    ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+    return 0;
 }
 
 int runUrl() {
@@ -435,7 +460,7 @@ bool isCliCommand(const std::vector<std::string>& args) {
     const auto& cmd = args[1];
     return cmd == "start" || cmd == "stop" || cmd == "url" || cmd == "status" ||
            cmd == "update" || cmd == "direct" || cmd == "display" || cmd == "wake" ||
-           cmd == "help" || cmd == "--help" || cmd == "-h";
+           cmd == "apps" || cmd == "help" || cmd == "--help" || cmd == "-h";
 }
 
 int runCli(const std::vector<std::string>& args, bool attachConsole) {
@@ -458,6 +483,7 @@ int runCli(const std::vector<std::string>& args, bool attachConsole) {
     if (cmd == "direct") return runDirect(args);
     if (cmd == "display") return runDisplay(args);
     if (cmd == "wake") return runWake(args);
+    if (cmd == "apps") return runApps(args);
     printHelp();
     return 2;
 }

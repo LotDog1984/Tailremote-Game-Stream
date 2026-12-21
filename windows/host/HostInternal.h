@@ -1,5 +1,6 @@
 #pragma once
 #include "DirectNetwork.h"
+#include "apps/AppRunner.h"
 #include "rtc/Session.h"
 #include "Tailnet.h"
 #include "transfer/Transfer.h"
@@ -19,7 +20,7 @@
 namespace tv::host_detail {
 using Req = http::Request;
 using Res = http::Response;
-struct Active { std::string owner, hostIP, clientId; bool direct = false; std::shared_ptr<Session> session; };
+struct Active { std::string owner, hostIP, clientId; bool direct = false; std::shared_ptr<Session> session; std::string appId; };
 using SessionMap = tv::FlatMap<std::string, Active>;
 struct AuthFailures {
     tv::FlatMap<std::string, std::vector<std::chrono::steady_clock::time_point>> byPeer;
@@ -53,6 +54,8 @@ struct HostState {
     std::function<bool(const Req&)> local;
     std::function<bool(int, int)> tailscaleProxyVerifier;
     std::function<std::vector<Display>()> available;
+    // Last member: destroyed first, so its exit callback never sees a torn-down state.
+    apps::AppRunner appRunner;
 
     explicit HostState(std::wstring transferDir = {}) : transfer(std::move(transferDir)) {}
 };
@@ -105,6 +108,9 @@ void registerDirectAuth(http::Server& srv, HostState& state);
 void expireAuthFailures(HostState& state);
 void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state);
 void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state);
+void registerAppRoutes(http::Server& srv, bool isDirect, HostState& state);
+// Ends every stream that was started for app id (the app exited or was quit).
+void endAppSessions(HostState& state, const std::string& id);
 void registerPeersRoute(http::Server& server, HostState& state, ProgressiveDiscovery& progDisc,
                         std::atomic<bool>& quitting, std::function<void()> onLocalRequest = {});
 } // namespace tv::host_detail

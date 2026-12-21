@@ -108,6 +108,8 @@ export function initSession({
   getTransfer,
   getOverlay,
   overlay,
+  getApp,
+  onAppEnded,
 }) {
   const ov = () => overlay || getOverlay?.();
   const video = $('screen');
@@ -385,6 +387,13 @@ export function initSession({
           await onDisplayConfigChanged();
           return;
         }
+        if (data === 'app-exited') {
+          // The launched app closed on the host: leave the stream and show the app list.
+          suppressAutoReconnect = true;
+          stopSession({ deleteRemote: false });
+          onAppEnded?.(true);
+          return;
+        }
         if (data === 'direction-switched' || data === 'session-replaced') directionSwitched(data === 'session-replaced' ? t('conn.lost') : t('conn.directionSwitched'));
       };
       const stream = new MediaStream();
@@ -633,7 +642,10 @@ export function initSession({
         showCursor: false,
         clientId: getClientId(),
       };
+      const app = getApp?.();
+      if (app && app !== 'desktop') request.app = app;
       if (prefs.dataSaver) request.maxBitrateMbps = 3;
+      else if (Number.isFinite(prefs.bitrate)) request.maxBitrateMbps = prefs.bitrate;
       if (prefs.gameMode) request.game = true;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
       if (preferHdr) {
@@ -669,6 +681,10 @@ export function initSession({
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
         ov()?.showAuth();
+      } else if (error.code === 'app-not-running') {
+        suppressAutoReconnect = true;
+        clearAutoReconnect(true);
+        onAppEnded?.(true);
       } else if (error.code === 'reverse-control') {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);

@@ -132,6 +132,9 @@ add_library(host STATIC
   host/HostAuth.cpp
   host/HostRoutes.cpp
   host/HostSessionRoutes.cpp
+  host/HostAppRoutes.cpp
+  host/apps/AppConfig.cpp
+  host/apps/AppRunner.cpp
   host/TailHTTP.cpp
   host/Tailnet.cpp
   host/SettingsStore.cpp
@@ -155,7 +158,7 @@ add_library(host STATIC
   host/VirtualDisplay.cpp
   host/VirtualDisplayPackage.cpp
 )
-target_link_libraries(host PUBLIC rtc winhttp wtsapi32 wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
+target_link_libraries(host PUBLIC rtc userenv winhttp wtsapi32 wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
 
 add_executable(TailRemote WIN32
   host/Main.cpp
@@ -216,6 +219,10 @@ if(TAILREMOTE_BUILD_TESTS)
   add_executable(test_json tests/test_json.cpp host/json/Json.cpp)
   target_include_directories(test_json PRIVATE host host/json)
   add_test(NAME test_json COMMAND test_json)
+
+  add_executable(test_app_config tests/test_app_config.cpp host/apps/AppConfig.cpp host/json/Json.cpp)
+  target_include_directories(test_app_config PRIVATE host host/json)
+  add_test(NAME test_app_config COMMAND test_app_config)
 
   add_executable(test_capture_fit tests/test_capture_fit.cpp)
   target_include_directories(test_capture_fit PRIVATE host)
@@ -296,7 +303,7 @@ if(TAILREMOTE_BUILD_TESTS)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
+    foreach(_tv_test test_json test_app_config test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

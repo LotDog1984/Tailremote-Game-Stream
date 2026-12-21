@@ -117,7 +117,7 @@ export function readNativeGamepads(bridge = nativeBridge()) {
   }));
 }
 
-function defaultGetGamepads() {
+export function defaultGetGamepads() {
   if (nativeBridge()) return readNativeGamepads();
   return typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
 }

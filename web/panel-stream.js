@@ -42,6 +42,51 @@ export function segmentedField(parent, label, choices, selected, onChange) {
   return row;
 }
 
+// Bitrate steps for the slider; index 0 is Auto. Finer steps at the low end, where
+// each Mbps is visible.
+export const BITRATE_STEPS = ['auto', 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150];
+
+export function bitrateStepIndex(value) {
+  if (!Number.isFinite(value)) return 0;
+  let best = 1;
+  for (let i = 1; i < BITRATE_STEPS.length; i++) {
+    if (Math.abs(BITRATE_STEPS[i] - value) < Math.abs(BITRATE_STEPS[best] - value)) best = i;
+  }
+  return best;
+}
+
+function bitrateField(parent, prefs, onChange) {
+  const row = el('label', null, 'field bitrateField');
+  const value = el('span', '', 'bitrateValue');
+  const slider = el('input');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = String(BITRATE_STEPS.length - 1);
+  slider.step = '1';
+  slider.value = String(bitrateStepIndex(prefs.bitrate));
+  slider.setAttribute('aria-label', t('panel.bitrate'));
+  const show = () => {
+    const step = BITRATE_STEPS[Number(slider.value)];
+    value.textContent = step === 'auto' ? t('panel.bitrateAuto') : t('panel.bitrateMbps', { mbps: step });
+    slider.setAttribute('aria-valuetext', value.textContent);
+  };
+  show();
+  slider.oninput = show;
+  // Apply when the slider is released (or after each remote/arrow-key step).
+  slider.onchange = () => onChange(BITRATE_STEPS[Number(slider.value)]);
+  const head = el('span', null, 'bitrateHead');
+  head.append(el('span', t('panel.bitrate')), value);
+  row.append(head, slider);
+  parent.append(row);
+  parent.append(el('p', t('panel.bitrateDesc'), 'sub'));
+  return {
+    setDisabled(disabled) {
+      slider.disabled = disabled;
+      row.classList.toggle('disabled', disabled);
+    },
+  };
+}
+
 function selectField(parent, label, choices, selected, onChange) {
   const row = el('label', null, 'field');
   const select = el('select');
@@ -69,6 +114,7 @@ export function renderStreamPanel({
   availableFps,
   preference,
   setDataSaver,
+  setBitrate,
   refreshHud,
   subscribeRtcStats,
   getLatestRtcStats,
@@ -87,10 +133,13 @@ export function renderStreamPanel({
     (value) => setDataSaver(value === 'saver'),
   );
   const modeButtons = [...modeRow.querySelectorAll('.segmented button')];
+  const bitrate = bitrateField(content, prefs, setBitrate);
   const syncDataSaverUi = (isSaver) => {
     if (modeButtons[0]) modeButtons[0].setAttribute('aria-pressed', String(!isSaver));
     if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));
+    bitrate.setDisabled(Boolean(isSaver));
   };
+  bitrate.setDisabled(Boolean(prefs.dataSaver));
   content.append(el('p', t('panel.streamModeDesc'), 'sub'));
   segmentedField(
     content,

@@ -2046,3 +2046,210 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
     transition-delay: 0s !important;
   }
 }
+
+/* App list (Apollo-style launcher). Sized for a TV across the room as well as a laptop. */
+#appPicker {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: clamp(20px, 5vw, 72px);
+  background: radial-gradient(ellipse at top, #1b1d26 0%, var(--bg) 70%);
+  animation: fadeIn 0.18s ease;
+}
+#appPicker[hidden] {
+  display: none;
+}
+#appPicker.busy {
+  cursor: progress;
+}
+.appPickerInner {
+  width: min(1280px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(18px, 3vh, 32px);
+}
+#appPickerTitle {
+  margin: 0;
+  font-size: clamp(20px, 2.6vw, 34px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+#appGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(132px, 13vw, 200px), 1fr));
+  gap: clamp(14px, 2vw, 28px);
+}
+.appTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: clamp(14px, 1.6vw, 22px) 10px;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.appTile:hover {
+  border-color: var(--line-strong);
+}
+.appTile:focus-visible,
+.appTile:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft), 0 12px 32px rgba(0, 0, 0, 0.45);
+  transform: scale(1.06);
+}
+.appArt {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(72px, 8vw, 128px);
+  aspect-ratio: 1;
+  border-radius: 16px;
+  background: #1f2028;
+  color: var(--accent-ink);
+  overflow: hidden;
+}
+.appArt svg {
+  width: 62%;
+}
+.appArt img {
+  position: absolute;
+  inset: 8%;
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+}
+.appLetter {
+  font-size: clamp(30px, 3.4vw, 52px);
+  font-weight: 700;
+}
+.appName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(14px, 1.2vw, 19px);
+  font-weight: 560;
+}
+.appBadge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+}
+.appPickerNotice {
+  margin: 0;
+  color: var(--faint);
+  font-size: clamp(14px, 1.2vw, 18px);
+}
+#appQuitButton {
+  align-self: flex-start;
+  padding: 12px 22px;
+  border: 2px solid rgba(248, 113, 113, 0.5);
+  border-radius: 12px;
+  background: rgba(127, 29, 29, 0.35);
+  color: #fecaca;
+  font: inherit;
+  font-size: clamp(14px, 1.2vw, 18px);
+  cursor: pointer;
+  outline: none;
+}
+#appQuitButton:focus,
+#appQuitButton:focus-visible {
+  border-color: #f87171;
+  box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.25);
+}
+body.app-picker-open #toolbar,
+body.app-picker-open #revealBar {
+  visibility: hidden;
+}
+
+.bitrateField {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.bitrateHead {
+  display: flex;
+  justify-content: space-between;
+}
+.bitrateValue {
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.bitrateField input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.bitrateField.disabled {
+  opacity: 0.5;
+}
+
+/* TV mode: menu opened with the remote's Back button, and clearer focus for D-pad use. */
+#tvMenu {
+  position: absolute;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(9, 9, 11, 0.72);
+}
+#tvMenu[hidden] {
+  display: none;
+}
+.tvMenuCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: min(440px, 90vw);
+  padding: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--surface);
+}
+.tvMenuCard h2 {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+.tvMenuCard button {
+  padding: 16px 22px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: #1f2028;
+  color: var(--ink);
+  font: inherit;
+  font-size: 20px;
+  text-align: left;
+  outline: none;
+}
+.tvMenuCard button:focus {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+body.tv-mode #panel :focus,
+body.tv-mode #connection :focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+body.tv-mode #panel {
+  font-size: 17px;
+}
+body.tv-mode #panel button,
+body.tv-mode #panel select {
+  min-height: 40px;
+}

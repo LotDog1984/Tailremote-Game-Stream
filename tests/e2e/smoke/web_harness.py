@@ -274,6 +274,15 @@ class SmokeHTTPHandler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/config":
             self._send_json({})
             return
+        if path == "/api/apps":
+            self._send_json(self.race_hooks.get("apps") or {"apps": [{"id": "desktop", "name": "Desktop", "desktop": True}], "warnings": []})
+            return
+        if path.startswith("/api/apps/") and path.endswith("/icon"):
+            # No icon: the tile keeps its letter. (204 so the smoke run counts no HTTP error.)
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path.startswith("/api/displays/") and path.endswith("/modes"):
             self._send_json(self.win_modes)
             return
@@ -343,6 +352,112 @@ class SmokeHTTPHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         self._send_json({"ok": True})
+
+
+def run_app_picker_check(cdp: Any, session_id: str, base_url: str, race_hooks: dict[str, Any], wait_until: Any) -> None:
+    """With apps set up on the host, the viewer opens on the app list: Desktop first,
+    arrow keys move between tiles, and picking Desktop starts the stream."""
+    race_hooks["apps"] = {
+        "apps": [
+            {"id": "desktop", "name": "Desktop", "desktop": True},
+            {"id": "smoke-game", "name": "Smoke Game"},
+        ],
+        "running": {"id": "smoke-game", "name": "Smoke Game", "detached": False},
+        "warnings": [],
+    }
+    try:
+        cdp.evaluate("sessionStorage.removeItem('tailremote.app')", session_id)
+        cdp.call("Page.navigate", {"url": base_url + "/"}, session_id=session_id)
+        state_js = """(() => {
+          const picker = document.getElementById('appPicker');
+          const quit = document.getElementById('appQuitButton');
+          if (!picker || !quit) return null;  // page still loading
+          const tiles = [...document.querySelectorAll('#appGrid .appTile')];
+          return {
+            open: Boolean(picker && !picker.hidden),
+            names: tiles.map((t) => t.querySelector('.appName').textContent),
+            focused: tiles.indexOf(document.activeElement),
+            running: tiles.findIndex((t) => t.classList.contains('running')),
+            quitVisible: !quit.hidden,
+            letter: tiles[1] ? (tiles[1].querySelector('.appLetter')?.textContent || '') : '',
+          };
+        })()"""
+        wait_until(lambda: (cdp.evaluate(state_js, session_id) or {}).get("names") == ["Desktop", "Smoke Game"],
+                   lambda: f"App list did not open: {cdp.evaluate(state_js, session_id)!r}", 10.0)
+        wait_until(lambda: (cdp.evaluate(state_js, session_id) or {}).get("focused") == 1,
+                   lambda: f"Running app tile not focused: {cdp.evaluate(state_js, session_id)!r}", 5.0)
+        first = cdp.evaluate(state_js, session_id)
+        if not (first["open"] and first["running"] == 1 and first["quitVisible"] and first["letter"] == "S"):
+            raise RuntimeError(f"Unexpected app list state: {first!r}")
+        moved = cdp.evaluate(
+            """(() => {
+              const picker = document.getElementById('appPicker');
+              const ev = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+              document.activeElement.dispatchEvent(ev);
+              const tiles = [...document.querySelectorAll('#appGrid .appTile')];
+              return { focused: tiles.indexOf(document.activeElement), prevented: ev.defaultPrevented, open: !picker.hidden };
+            })()""",
+            session_id,
+        )
+        if moved != {"focused": 0, "prevented": True, "open": True}:
+            raise RuntimeError(f"Arrow key did not move the app selection: {moved!r}")
+        cdp.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))", session_id)
+        done_js = """(() => {
+          const picker = document.getElementById('appPicker');
+          const apps = document.getElementById('appsButton');
+          return { href: location.href, picker: picker ? picker.hidden : null, apps: apps ? apps.hidden : null,
+                   app: sessionStorage.getItem('tailremote.app') };
+        })()"""
+        wait_until(
+            lambda: (cdp.evaluate(done_js, session_id) or {}) .get("picker") is True
+            and cdp.evaluate(done_js, session_id).get("app") == "desktop"
+            and cdp.evaluate(done_js, session_id).get("apps") is False,
+            lambda: f"Picking Desktop did not start the stream: {cdp.evaluate(done_js, session_id)!r}",
+            5.0,
+        )
+    finally:
+        race_hooks.pop("apps", None)
+        cdp.evaluate("sessionStorage.removeItem('tailremote.app')", session_id)
+
+
+def run_tv_menu_check(cdp: Any, session_id: str, base_url: str, wait_until: Any) -> None:
+    """Inside the TV app (window.TailRemoteAndroid), the remote's Back opens a menu
+    that the D-pad moves through, and Back closes it again."""
+    script = cdp.call(
+        "Page.addScriptToEvaluateOnNewDocument",
+        {"source": "window.TailRemoteAndroid = { gamepads() { return '[]'; }, rumble() { return false; }, changeHost() { window.__changeHost = true; } };"},
+        session_id=session_id,
+    )["identifier"]
+    try:
+        cdp.call("Page.navigate", {"url": base_url + "/"}, session_id=session_id)
+        wait_until(lambda: cdp.evaluate("Boolean(window.tailremoteTv) && document.body.classList.contains('tv-mode')", session_id),
+                   lambda: "TV mode did not start", 10.0)
+        res = cdp.evaluate(
+            """(() => {
+              const handled = window.tailremoteTv.back();
+              const menu = document.getElementById('tvMenu');
+              const buttons = [...menu.querySelectorAll('button')].map((b) => b.dataset.action);
+              const first = document.activeElement?.dataset?.action;
+              document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+              const second = document.activeElement?.dataset?.action;
+              const last = [...menu.querySelectorAll('button')].pop();
+              last.click();
+              const changeHost = window.__changeHost === true;
+              const closedByAction = menu.hidden;
+              window.tailremoteTv.menu();
+              const reopened = !menu.hidden;
+              const closed = window.tailremoteTv.back() && menu.hidden;
+              return { handled, buttons, first, second, changeHost, closedByAction, reopened, closed };
+            })()""",
+            session_id,
+        )
+        expected_buttons = ["resume", "settings", "disconnect", "host"]
+        if not (res and res["handled"] and res["buttons"] in (expected_buttons, ["resume", "disconnect", "host"]) and res["first"] == "resume"
+                and res["second"] == res["buttons"][1] and res["changeHost"] and res["closedByAction"] and res["reopened"] and res["closed"]):
+            raise RuntimeError(f"Unexpected TV menu behaviour: {res!r}")
+    finally:
+        cdp.call("Page.removeScriptToEvaluateOnNewDocument", {"identifier": script}, session_id=session_id)
+        cdp.call("Page.navigate", {"url": base_url + "/"}, session_id=session_id)
 
 
 def run_swap_ctrl_cmd_check(

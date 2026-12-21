@@ -1,4 +1,6 @@
 import { api } from './api.js';
+import { createAppPicker } from './apps.js';
+import { installTvMode, isTvApp } from './tv.js';
 import { setAudioOffer } from './codec.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
@@ -56,6 +58,8 @@ const DEFAULTS = {
   hdr: false,
   gameMode: false,
   fpsCap: 'auto',
+  // 'auto' lets bandwidth estimation pick up to 50 Mbps; a number (Mbps) is the user's ceiling.
+  bitrate: 'auto',
 };
 
 startViewer();
@@ -77,6 +81,20 @@ function startViewer() {
   let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay;
   let hideTimer;
   let viewerHz = 60;
+  // App launcher: which tile this tab streams ('desktop' or an app id); null shows the list.
+  let currentApp = null;
+  let appsEnabled = false;
+  let exitedAppName = '';
+  try {
+    currentApp = sessionStorage.getItem('tailremote.app') || null;
+  } catch {}
+  const setApp = (id) => {
+    currentApp = id || null;
+    try {
+      if (currentApp) sessionStorage.setItem('tailremote.app', currentApp);
+      else sessionStorage.removeItem('tailremote.app');
+    } catch {}
+  };
   let selectionGeneration = 0;
 
   const getHost = () => host;
@@ -122,7 +140,7 @@ function startViewer() {
     const pinned = !dataSaver && tiers.includes(cap) ? cap : null;
     return {
       fps: dataSaver ? 30 : pinned || tiers[tiers.length - 1] || 60,
-      maxBitrateMbps: dataSaver ? 3 : null,
+      maxBitrateMbps: dataSaver ? 3 : (Number.isFinite(p?.bitrate) ? p.bitrate : null),
     };
   }
 
@@ -138,7 +156,7 @@ function startViewer() {
           api('/api/sessions/' + encodeURIComponent(cur.id) + '/stream', 'POST', {
             fps: nextFps,
             updateBitrate: true,
-            maxBitrateMbps: null,
+            maxBitrateMbps: streamMode(prefs).maxBitrateMbps,
           }).catch(() => {});
         }
       }
@@ -343,6 +361,23 @@ function startViewer() {
         $('reconnect').hidden = true;
         return;
       }
+      if (!currentApp) {
+        let info = null;
+        try {
+          info = await api('/api/apps');
+        } catch {}
+        if (!isSelectionCurrent(generation)) return;
+        appsEnabled = Array.isArray(info?.apps) && info.apps.length > 1;
+        $('appsButton').hidden = !appsEnabled;
+        if (appsEnabled) {
+          const exitedName = exitedAppName;
+          exitedAppName = '';
+          await appPicker.show({ exitedName });
+          return;
+        }
+      } else {
+        $('appsButton').hidden = false;
+      }
       const routeID =
         location.pathname.split('/')[1] === 'display'
           ? decodeURIComponent(location.pathname.split('/')[2] || '')
@@ -413,6 +448,7 @@ function startViewer() {
     prefs.hdr = Boolean(prefs.hdr);
     prefs.gameMode = Boolean(prefs.gameMode);
     if (prefs.fpsCap !== 'auto' && !Number.isInteger(prefs.fpsCap)) prefs.fpsCap = 'auto';
+    if (prefs.bitrate !== 'auto' && !(Number.isInteger(prefs.bitrate) && prefs.bitrate >= 1 && prefs.bitrate <= 150)) prefs.bitrate = 'auto';
     prefs.fps = streamMode(prefs).fps;
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
@@ -531,7 +567,31 @@ function startViewer() {
     getInput: () => input,
     getTransfer: () => transfer,
     getOverlay: () => overlay,
+    getApp: () => currentApp,
+    onAppEnded: () => {
+      exitedAppName = currentApp && currentApp !== 'desktop' ? appPicker.appName(currentApp) || currentApp : '';
+      setApp(null);
+      load();
+    },
   });
+  const appPicker = createAppPicker({
+    root: $('appPicker'),
+    t,
+    api,
+    getHostName: () => host?.name,
+    onStart: (app) => {
+      setApp(app.id);
+      appsEnabled = true;
+      load();
+    },
+    showToast: (msg, ms) => transfer?.showToast(msg, ms),
+  });
+  $('appsButton').onclick = () => {
+    panels?.closePanel();
+    session.stopSession();
+    setApp(null);
+    load();
+  };
   overlay = initOverlay({
     getHost,
     getPrefs,
@@ -687,6 +747,29 @@ function startViewer() {
     restoreStageFocus,
   });
 
+  if (isTvApp()) {
+    installTvMode({
+      t,
+      panel,
+      getCurrent,
+      isPickerOpen: () => appPicker.open,
+      appsEnabled: () => appsEnabled,
+      openApps: () => $('appsButton').onclick(),
+      openStreamSettings: () => $('qualityButton').click(),
+      closePanel: panels.closePanel,
+      disconnect: () => {
+        panels.closePanel();
+        session.stopSession();
+        if (appsEnabled) {
+          setApp(null);
+          load();
+          return;
+        }
+        session.setSuppressAutoReconnect(true);
+        overlay.showConnection(t('tv.disconnected'), true);
+      },
+    });
+  }
   window.addEventListener('popstate', load);
   window.addEventListener('pagehide', () => {
     beginSelection();
