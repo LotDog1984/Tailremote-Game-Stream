@@ -59,7 +59,7 @@ func snapshot() -> String {
         buttons[13] = value(g.dpad.down)
         buttons[14] = value(g.dpad.left)
         buttons[15] = value(g.dpad.right)
-        buttons[16] = value(g.buttonHome)
+        if #available(macOS 11.0, *) { buttons[16] = value(g.buttonHome) }
         let axes = [
             Double(g.leftThumbstick.xAxis.value),
             -Double(g.leftThumbstick.yAxis.value),
