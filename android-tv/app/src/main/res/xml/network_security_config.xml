@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LAN / VPN mode serves the viewer over plain HTTP on the local network
+     (Tailscale mode uses HTTPS). Cleartext is allowed so LAN mode works. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

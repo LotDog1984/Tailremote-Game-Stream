@@ -90,11 +90,43 @@ const sameState = (a, b) =>
   a && b && a.buttons === b.buttons && a.lt === b.lt && a.rt === b.rt &&
   a.lx === b.lx && a.ly === b.ly && a.rx === b.rx && a.ry === b.ry;
 
+// The Android TV app reads controllers natively and exposes them as
+// window.TailRemoteAndroid, because the Gamepad API is unreliable in a WebView
+// and missing on plain-HTTP (LAN mode) pages.
+function nativeBridge() {
+  const bridge = typeof window !== 'undefined' ? window.TailRemoteAndroid : null;
+  return bridge && typeof bridge.gamepads === 'function' ? bridge : null;
+}
+
+export function readNativeGamepads(bridge = nativeBridge()) {
+  if (!bridge) return [];
+  let list;
+  try {
+    list = JSON.parse(bridge.gamepads());
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  return list.map((p) => ({
+    index: p.index,
+    connected: true,
+    mapping: 'standard',
+    native: true,
+    buttons: (p.buttons || []).map((v) => ({ pressed: v > 0.5, value: v })),
+    axes: p.axes || [],
+  }));
+}
+
+function defaultGetGamepads() {
+  if (nativeBridge()) return readNativeGamepads();
+  return typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+}
+
 // Pads are packed into host slots 0..3 in the order they appear, so a pad
 // that shows up as browser index 2 still becomes the host's first controller.
 export function createGamepadBridge({
   send,
-  getGamepads = () => (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : []),
+  getGamepads = defaultGetGamepads,
   now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
 } = {}) {
   const slots = new Map(); // browser pad index -> { slot, seq, last, sentAt, pad }
@@ -149,6 +181,13 @@ export function createGamepadBridge({
   function rumble({ index, strong, weak }) {
     for (const entry of slots.values()) {
       if (entry.slot !== index) continue;
+      if (entry.pad?.native) {
+        try {
+          return Boolean(nativeBridge()?.rumble(entry.pad.index, strong, weak));
+        } catch {
+          return false;
+        }
+      }
       const actuator = entry.pad?.vibrationActuator;
       if (!actuator?.playEffect) return false;
       if (strong <= 0 && weak <= 0) {

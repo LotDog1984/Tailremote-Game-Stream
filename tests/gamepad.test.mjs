@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { XUSB, createGamepadBridge, encodeGamepad, readGamepadState, GAMEPAD_PACKET_SIZE, GAMEPAD_HEARTBEAT_MS } from '../web/gamepad.js';
+import { XUSB, createGamepadBridge, readNativeGamepads, encodeGamepad, readGamepadState, GAMEPAD_PACKET_SIZE, GAMEPAD_HEARTBEAT_MS } from '../web/gamepad.js';
 import { inputSender, decodeHostMessage } from '../web/input-sender.js';
 
 const btn = (pressed, value = pressed ? 1 : 0) => ({ pressed, value });
@@ -128,4 +128,32 @@ test('decodeHostMessage decodes gamepad rumble and driver status', () => {
   assert.deepEqual(decodeHostMessage(new Uint8Array([0x17, 1, 255, 0]).buffer), { type: 'gamepad-rumble', index: 1, strong: 1, weak: 0 });
   assert.equal(decodeHostMessage(new Uint8Array([0x17, 9, 1, 1]).buffer), null);
   assert.deepEqual(decodeHostMessage(new Uint8Array([0x18, 0]).buffer), { type: 'gamepad-status', available: false });
+});
+
+test('native Android bridge pads are read and rumbled through window.TailRemoteAndroid', () => {
+  const calls = [];
+  const native = {
+    gamepads: () => JSON.stringify([{ index: 1, buttons: [1, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], axes: [0, -1, 0, 0] }]),
+    rumble: (...args) => { calls.push(args); return true; },
+  };
+  const pads = readNativeGamepads(native);
+  assert.equal(pads.length, 1);
+  const state = readGamepadState(pads[0]);
+  assert.equal(state.buttons, XUSB.A);
+  assert.equal(state.lt, 64);
+  assert.equal(state.ly, 32767);
+  assert.deepEqual(readNativeGamepads({ gamepads: () => 'not json' }), []);
+
+  globalThis.window = { TailRemoteAndroid: native };
+  try {
+    const sent = [];
+    const bridge = createGamepadBridge({ send: (e) => sent.push(decode(e.bytes)), now: () => 0 });
+    bridge.poll();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].index, 0, 'native pad 1 takes host slot 0');
+    assert.equal(bridge.rumble({ index: 0, strong: 0.5, weak: 0 }), true);
+    assert.deepEqual(calls, [[1, 0.5, 0]]);
+  } finally {
+    delete globalThis.window;
+  }
 });
