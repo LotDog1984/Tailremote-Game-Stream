@@ -29,7 +29,7 @@ void Rtc::startHevcProbe() {
     probeThread_ = std::thread([this] {
         HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         ensureHevcSupported();
-        ensureAv1Supported();
+        if (ensureAv1Supported()) ensureAv1HdrSupported();
         if (SUCCEEDED(hr)) CoUninitialize();
     });
 }
@@ -47,6 +47,15 @@ bool Rtc::ensureAv1Supported() {
     if (av1_.load(std::memory_order_acquire)) return true;
     if (supportsHardwareAV1()) {
         av1_.store(true, std::memory_order_release);
+        return true;
+    }
+    return false;
+}
+
+bool Rtc::ensureAv1HdrSupported() {
+    if (av1Hdr_.load(std::memory_order_acquire)) return true;
+    if (ensureAv1Supported() && supportsHardwareAV1Main10()) {
+        av1Hdr_.store(true, std::memory_order_release);
         return true;
     }
     return false;
@@ -316,11 +325,13 @@ bool Session::answer(const std::string& offer, const std::string& ip, bool audio
         const bool hasHevc = asksH265 ? rtc_.ensureHevcSupported() : rtc_.hevcSupported();
         const bool wantH265 = asksH265 && hasHevc;
         const bool wantMain10 = hdr && display_.hdr && wantH265;
-        // AV1 is the most efficient codec but is 8-bit SDR here, so HDR keeps HEVC Main10.
+        // HDR over AV1 needs a GPU that encodes 10-bit AV1; otherwise HDR stays on HEVC Main10.
+        const bool hdrAsked = hdr && display_.hdr;
         const bool asksAv1 = (!autoSelect && requested == "AV1") ||
-                             (autoSelect && prefUpper == "AV1" && !wantMain10);
+                             (autoSelect && prefUpper == "AV1" && (!hdrAsked || rtc_.ensureAv1HdrSupported()));
         const bool hasAv1 = asksAv1 && rtc_.ensureAv1Supported();
         const bool wantAv1 = asksAv1 && hasAv1;
+        const bool wantAv1Hdr = wantAv1 && hdrAsked && rtc_.ensureAv1HdrSupported();
         if (!autoSelect && (requested == "H265" || requested == "HEVC") && !hasHevc) {
             errOut = "Unsupported host codec: " + requested;
             return false;
@@ -367,9 +378,10 @@ bool Session::answer(const std::string& offer, const std::string& ip, bool audio
         const PixelSize fitted = fittedPixelSize(nativeW, nativeH, fps_, fitPolicy_.limits,
                                                  fitPolicy_.maxWidth, fitPolicy_.maxHeight);
         startBitrate_ = std::clamp(int(double(fitted.width) * double(fitted.height) * fps_ * 0.06), 1500000, 16000000);
-        const bool hdrPipeline = wantMain10 &&
-                                 negotiatedCodec_ == TAILRTC_CODEC_H265 &&
-                                 st.negotiated_h265_profile_id == 2;
+        const bool hdrPipeline = (wantMain10 &&
+                                  negotiatedCodec_ == TAILRTC_CODEC_H265 &&
+                                  st.negotiated_h265_profile_id == 2) ||
+                                 (wantAv1Hdr && negotiatedCodec_ == TAILRTC_CODEC_AV1);
         startVideoLocked(encCodec, h264Profile, fitPolicy_, hdrPipeline);
         syncAudioLocked(audio && st.audio_enabled != 0);
     } else {

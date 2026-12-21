@@ -155,6 +155,34 @@ export function hasAV1(receiverCodecs) {
   return (receiverCodecs || []).some((c) => /^video\/av1$/i.test(c.mimeType || ''));
 }
 
+// HDR10 over AV1: the device must decode 10-bit AV1 with PQ in hardware. WebRTC
+// capability queries cannot express HDR, so this asks about the same stream as
+// a media file; if the WebRTC path still fails, the viewer falls back to HEVC Main10.
+export async function supportsAV1Hdr(host, receiverCodecs, display, fps) {
+  if (!host?.av1Hdr || !(host.codecs || []).includes('AV1') || !hasAV1(receiverCodecs)) return false;
+  if (!navigator.mediaCapabilities?.decodingInfo) return false;
+  const width = Math.max(2, Math.round(display.pixelWidth));
+  const height = Math.max(2, Math.round(display.pixelHeight));
+  try {
+    const info = await navigator.mediaCapabilities.decodingInfo({
+      type: 'media-source',
+      video: {
+        contentType: 'video/mp4; codecs="av01.0.13M.10.0.110.09.16.09.0"',
+        width,
+        height,
+        framerate: fps,
+        bitrate: Math.min(50000000, Math.round(width * height * fps * 0.1)),
+        colorGamut: 'rec2020',
+        transferFunction: 'pq',
+        hdrMetadataType: 'smpteSt2086',
+      },
+    });
+    return Boolean(info?.supported && info.powerEfficient);
+  } catch {
+    return false;
+  }
+}
+
 export async function supportsEfficientAV1(hostCodecs, receiverCodecs, display, fps) {
   if (!(hostCodecs || []).includes('AV1') || !hasAV1(receiverCodecs)) return false;
   if (!navigator.mediaCapabilities?.decodingInfo) return false;

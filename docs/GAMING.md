@@ -75,8 +75,10 @@ The stream panel's Bitrate slider is Auto (bandwidth estimation up to
 With the codec on Automatic the viewer asks for AV1, then HEVC, then H.264:
 the first one the host's GPU encodes and the viewer's device decodes in
 hardware. AV1 encoding needs an RTX 40, RX 7000 or Intel Arc / Core Ultra GPU
-on the host. HDR10 uses HEVC Main10 and is available on Windows hosts; AV1
-streams are 8-bit SDR. If a stream never decodes, the viewer drops one codec
+on the host. HDR10 (Windows hosts) uses 10-bit AV1 when the host's encoder
+accepts P010 (probed at startup, advertised as `av1Hdr` in /api/status) and
+the viewer reports hardware AV1 HDR decoding; otherwise HEVC Main10. A failed
+AV1 HDR stream falls back to HEVC Main10. If a stream never decodes, the viewer drops one codec
 and reconnects. The full support table is in
 [WINDOWS-GAMING-TEST-GUIDE.md](WINDOWS-GAMING-TEST-GUIDE.md).
 
@@ -104,4 +106,3 @@ up, as in XInput.
 
 - Controllers on macOS and Linux hosts (Linux will use `uinput`).
 - DualShock 4 / DualSense emulation, gyro, touchpad and adaptive triggers.
-- 10-bit AV1 and HDR over AV1.

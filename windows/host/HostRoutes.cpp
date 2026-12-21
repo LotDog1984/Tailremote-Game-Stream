@@ -287,6 +287,8 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                .set("maxFps", 240);
         auto codecs = payload.addArr("codecs");
         if (rtc.av1Supported()) codecs.push("AV1");
+        // 10-bit AV1 encoding, so the viewer may ask for HDR over AV1.
+        if (rtc.av1HdrSupported()) payload.set("av1Hdr", true);
         if (rtc.hevcSupported()) codecs.push("H265");
         codecs.push("H264");
         payload.set("sameDevice", hostLocal && !test)

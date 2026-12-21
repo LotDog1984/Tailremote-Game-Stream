@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { probeHEVCLevel, setAudioOffer, setViewerOffer, sortVideoCodecs, supportsEfficientAV1 } from '../web/codec.js';
+import { probeHEVCLevel, setAudioOffer, setViewerOffer, sortVideoCodecs, supportsAV1Hdr, supportsEfficientAV1 } from '../web/codec.js';
 
 function makePc(offerSdp, failPredicate = null) {
   const calls = [];
@@ -327,6 +327,30 @@ test('supportsEfficientAV1 needs host AV1, browser AV1 and a power-efficient dec
     assert.equal(await supportsEfficientAV1(['AV1'], [{ mimeType: 'video/H264' }], display, 60), false);
     setCaps({ supported: true, smooth: true, powerEfficient: false });
     assert.equal(await supportsEfficientAV1(['AV1'], av1, display, 60), false);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+    else delete globalThis.navigator;
+  }
+});
+
+test('supportsAV1Hdr needs a 10-bit AV1 host and a hardware HDR AV1 decoder', async () => {
+  const display = { pixelWidth: 3840, pixelHeight: 2160 };
+  const av1 = [{ mimeType: 'video/AV1' }];
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let asked = null;
+  const setCaps = (result) => Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { mediaCapabilities: { decodingInfo: async (q) => { asked = q; return result; } } },
+  });
+  try {
+    setCaps({ supported: true, smooth: true, powerEfficient: true });
+    assert.equal(await supportsAV1Hdr({ codecs: ['AV1', 'H265'], av1Hdr: true }, av1, display, 60), true);
+    assert.equal(asked.video.transferFunction, 'pq');
+    assert.match(asked.video.contentType, /av01\.0\.\d+M\.10/);
+    assert.equal(await supportsAV1Hdr({ codecs: ['AV1', 'H265'] }, av1, display, 60), false, 'host without 10-bit AV1');
+    assert.equal(await supportsAV1Hdr({ codecs: ['AV1'], av1Hdr: true }, [{ mimeType: 'video/H265' }], display, 60), false);
+    setCaps({ supported: true, smooth: true, powerEfficient: false });
+    assert.equal(await supportsAV1Hdr({ codecs: ['AV1'], av1Hdr: true }, av1, display, 60), false, 'software decode');
   } finally {
     if (saved) Object.defineProperty(globalThis, 'navigator', saved);
     else delete globalThis.navigator;

@@ -25,9 +25,12 @@ struct Rtc {
     bool ensureHevcSupported();
     bool av1Supported() const { return av1_.load(std::memory_order_acquire); }
     bool ensureAv1Supported();
+    bool av1HdrSupported() const { return av1Hdr_.load(std::memory_order_acquire); }
+    bool ensureAv1HdrSupported();
 private:
     std::atomic_bool hevc_{false};
     std::atomic_bool av1_{false};
+    std::atomic_bool av1Hdr_{false};
     std::atomic_bool probeStarted_{false};
     std::thread probeThread_;
 };

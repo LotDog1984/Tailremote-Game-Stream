@@ -168,7 +168,7 @@ VideoPipeline::VideoPipeline(Display display,
                     const int initFps = std::max(1, stats->captureFps.load(std::memory_order_relaxed));
                     const int initRate = std::max(300000, targetBitrate_.load(std::memory_order_relaxed));
                     const auto targetSize = targetSizeFor(*pendingSwitch, initFps);
-                    const bool wantHdr = hdr && !hdrFallback && codec == VideoCodec::H265 && pendingSwitch->hdr;
+                    const bool wantHdr = hdr && !hdrFallback && (codec == VideoCodec::H265 || codec == VideoCodec::AV1) && pendingSwitch->hdr;
                     std::string switchErr;
                     desktop = Desktop::create(*pendingSwitch, &switchErr, targetSize.width, targetSize.height, wantHdr);
                     if (desktop) {
@@ -248,7 +248,7 @@ VideoPipeline::VideoPipeline(Display display,
                 } else {
                     const int initFps = std::max(1, stats->captureFps.load(std::memory_order_relaxed));
                     const auto targetSize = targetSizeFor(currentDisplay, initFps);
-                    const bool wantHdr = hdr && !hdrFallback && codec == VideoCodec::H265 && currentDisplay.hdr;
+                    const bool wantHdr = hdr && !hdrFallback && (codec == VideoCodec::H265 || codec == VideoCodec::AV1) && currentDisplay.hdr;
                     desktop = Desktop::create(currentDisplay, &iterErr, targetSize.width, targetSize.height, wantHdr);
                     if (!desktop) {
                         iterFailed = true;

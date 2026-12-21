@@ -1,4 +1,4 @@
-import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, isHevcDecodeFailure, setViewerOffer, sortVideoCodecs, supportsEfficientAV1, supportsEfficientHEVC } from './codec.js';
+import { codecName, createHevcFallbackTracker, createJitterBufferController, hasMain10HEVC, isHevcDecodeFailure, setViewerOffer, sortVideoCodecs, supportsAV1Hdr, supportsEfficientAV1, supportsEfficientHEVC } from './codec.js';
 export { codecName, createHevcFallbackTracker, isHevcDecodeFailure };
 import { api, getClientId } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
@@ -618,12 +618,16 @@ export function initSession({
         pixelHeight: Math.max(2, Math.floor(Math.round(display.pixelHeight) / 2) * 2),
       };
       const effectiveCodec = hevcAutoFallback && prefs.codec === 'auto' ? 'H264' : prefs.codec;
-      const wantHdr = Boolean(prefs.hdr && display.hdr && (host.codecs || []).includes('H265') && effectiveCodec !== 'H264');
+      const hdrRequested = Boolean(prefs.hdr && display.hdr && effectiveCodec !== 'H264');
+      // HDR prefers AV1 10-bit where both ends do it in hardware, else HEVC Main10.
+      const av1Hdr = hdrRequested && (effectiveCodec === 'auto' || effectiveCodec === 'AV1') && !av1AutoFallback &&
+        await supportsAV1Hdr(host, localCodecs, streamGeometry, prefs.fps);
+      const wantHdr = hdrRequested && !av1Hdr && effectiveCodec !== 'AV1' && (host.codecs || []).includes('H265');
       const preferHdr = wantHdr && hasMain10HEVC(localCodecs);
       // Automatic picks the most efficient codec both ends do in hardware: AV1, then HEVC, then H.264.
       // HDR needs HEVC Main10.
-      const autoAV1 = !preferHdr && effectiveCodec === 'auto' && !av1AutoFallback &&
-        await supportsEfficientAV1(host.codecs, localCodecs, streamGeometry, prefs.fps);
+      const autoAV1 = av1Hdr || (!preferHdr && effectiveCodec === 'auto' && !av1AutoFallback &&
+        await supportsEfficientAV1(host.codecs, localCodecs, streamGeometry, prefs.fps));
       const autoHEVC = !preferHdr && !autoAV1 && effectiveCodec === 'auto' &&
         await supportsEfficientHEVC(host.codecs, localCodecs, streamGeometry, prefs.fps);
       const preferred = codecName(preferHdr ? 'H265' : (effectiveCodec === 'auto' ? (autoAV1 ? 'AV1' : autoHEVC ? 'H265' : 'H264') : effectiveCodec));
@@ -648,7 +652,10 @@ export function initSession({
       else if (Number.isFinite(prefs.bitrate)) request.maxBitrateMbps = prefs.bitrate;
       if (prefs.gameMode) request.game = true;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
-      if (preferHdr) {
+      if (av1Hdr) {
+        request.hdr = true;
+        request.preferredCodec = 'AV1';
+      } else if (preferHdr) {
         request.hdr = true;
         if (prefs.codec === 'auto') request.preferredCodec = 'H265';
       } else if (autoAV1) request.preferredCodec = 'AV1';

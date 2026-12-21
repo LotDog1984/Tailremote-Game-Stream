@@ -196,4 +196,6 @@ void invalidateEncoderCache(std::string_view implementation);
 bool supportsHardwareHEVC();
 // True when a hardware AV1 encoder (NVENC on RTX 40+, AMF on RX 7000+, QSV on Arc) passes the low-delay probe.
 bool supportsHardwareAV1();
+// True when a GPU encoder produces 10-bit AV1 from P010 input (HDR10 over AV1).
+bool supportsHardwareAV1Main10();
 } // namespace tv

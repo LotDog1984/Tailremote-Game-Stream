@@ -198,8 +198,8 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
     gameMode_ = gameMode;
     const bool hevc = backend.starts_with("hevc_");
     const bool av1 = backend.starts_with("av1_");
-    // HDR (Main10 / PQ) is produced with HEVC; AV1 streams are 8-bit SDR.
-    hdr_ = hdr && hevc && !software_;
+    // HDR10 (10-bit, BT.2020, PQ): HEVC Main10, or AV1 Main at 10 bits where the GPU's encoder takes P010.
+    hdr_ = hdr && (hevc || av1) && !software_;
     if (!encodeDevice) encodeDevice = device;
     encodeDevice_ = encodeDevice;
     if (encodeDevice_) encodeDevice_->GetImmediateContext(&context_);
@@ -400,7 +400,8 @@ bool Encoder::open(ID3D11Device* device, const std::string& backend, int w, int 
         outType->SetUINT32(MF_MT_TRANSFER_FUNCTION, hdr_ ? MFVideoTransFunc_2084 : sdrTransfer);
         HRESULT res = E_FAIL;
         if (av1) {
-            // Hardware AV1 MFTs only produce Main profile; let the encoder pick its level.
+            // Hardware AV1 MFTs only produce Main profile (8 or 10 bit, set by the P010
+            // input for HDR); let the encoder pick its level.
             outType->DeleteItem(MF_MT_MPEG2_PROFILE);
             res = st_->mft->SetOutputType(st_->outStreamId, outType.Get(), 0);
         } else if (hevc) {

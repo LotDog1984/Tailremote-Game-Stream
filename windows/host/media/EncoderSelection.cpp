@@ -92,7 +92,7 @@ std::unique_ptr<Encoder> selectEncoder(ID3D11Texture2D* sample, UINT vendor, Vid
     if (!setHrError(dxgi->GetAdapter(&adapter), "Identify capture adapter", err)) return nullptr;
     DXGI_ADAPTER_DESC info{};
     if (!setHrError(adapter->GetDesc(&info), "Read capture adapter", err)) return nullptr;
-    const bool useHdr = hdr && codec == VideoCodec::H265;
+    const bool useHdr = hdr && (codec == VideoCodec::H265 || codec == VideoCodec::AV1);
     CacheKey key{info.AdapterLuid.HighPart, info.AdapterLuid.LowPart, int(desc.Width), int(desc.Height), fps, codec, h264Profile, useHdr};
     std::string cached;
     { std::lock_guard lock(cacheMutex); if (auto i = cache.find(key); i != cache.end()) cached = i->second; }
@@ -282,7 +282,7 @@ void invalidateEncoderCache(std::string_view implementation) {
 }
 
 namespace {
-bool probeHardwareEncoder(VideoCodec codec, std::atomic_bool& cachedTrue, std::mutex& probeMutex);
+bool probeHardwareEncoder(VideoCodec codec, std::atomic_bool& cachedTrue, std::mutex& probeMutex, bool hdr = false);
 }
 
 bool supportsHardwareHEVC() {
@@ -297,8 +297,14 @@ bool supportsHardwareAV1() {
     return probeHardwareEncoder(VideoCodec::AV1, cachedTrue, probeMutex);
 }
 
+bool supportsHardwareAV1Main10() {
+    static std::atomic_bool cachedTrue{false};
+    static std::mutex probeMutex;
+    return probeHardwareEncoder(VideoCodec::AV1, cachedTrue, probeMutex, true);
+}
+
 namespace {
-bool probeHardwareEncoder(VideoCodec codec, std::atomic_bool& cachedTrue, std::mutex& probeMutex) {
+bool probeHardwareEncoder(VideoCodec codec, std::atomic_bool& cachedTrue, std::mutex& probeMutex, bool hdr) {
     if (cachedTrue.load(std::memory_order_acquire)) return true;
     std::lock_guard lock(probeMutex);
     if (cachedTrue.load(std::memory_order_acquire)) return true;
@@ -327,7 +333,7 @@ bool probeHardwareEncoder(VideoCodec codec, std::atomic_bool& cachedTrue, std::m
         ComPtr<ID3D11Texture2D> sample;
         if (FAILED(device->CreateTexture2D(&desc, nullptr, &sample))) continue;
         std::string impl;
-        if (selectEncoder(sample.Get(), d.VendorId, codec, 60, 4000000, impl, {})) {
+        if (selectEncoder(sample.Get(), d.VendorId, codec, 60, 4000000, impl, {}, nullptr, H264Profile::Baseline, hdr)) {
             cachedTrue.store(true, std::memory_order_release);
             return true;
         }
