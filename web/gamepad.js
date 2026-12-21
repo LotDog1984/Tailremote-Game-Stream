@@ -126,10 +126,20 @@ export function defaultGetGamepads() {
 // that shows up as browser index 2 still becomes the host's first controller.
 export function createGamepadBridge({
   send,
+  onFound = null, // (pad, supported) once per pad, for an on-screen note
   getGamepads = defaultGetGamepads,
   now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
 } = {}) {
   const slots = new Map(); // browser pad index -> { slot, seq, last, sentAt, pad }
+  const announced = new Set(); // pad ids already reported through onFound
+  const announce = (pad, supported) => {
+    const key = `${pad.index}:${pad.id || ''}`;
+    if (!onFound || announced.has(key)) return;
+    announced.add(key);
+    try {
+      onFound(pad, supported);
+    } catch {}
+  };
   let enabled = true;
 
   const freeSlot = () => {
@@ -151,7 +161,11 @@ export function createGamepadBridge({
     const seen = new Set();
     for (const pad of pads) {
       if (!pad || pad.connected === false) continue;
-      if (pad.mapping && pad.mapping !== 'standard') continue;
+      if (pad.mapping && pad.mapping !== 'standard') {
+        announce(pad, false);
+        continue;
+      }
+      announce(pad, true);
       seen.add(pad.index);
       let entry = slots.get(pad.index);
       if (!entry) {

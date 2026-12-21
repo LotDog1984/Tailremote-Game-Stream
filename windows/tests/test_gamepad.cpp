@@ -95,8 +95,9 @@ void testPlugSubmitOrderAndUnplug() {
 
     auto first = packet(0, true, 10, 0x1000);
     pads.receive(first.data(), first.size());
-    CHECK(sent.frames.size() == 1);
+    CHECK(sent.frames.size() == 2);
     CHECK(sent.frames[0] == (std::vector<uint8_t>{kGamepadStatusOpcode, 1}));
+    CHECK(sent.frames[1] == (std::vector<uint8_t>{kGamepadStatusOpcode, 1, 1, 0, 1})); // pad 0 added
     CHECK(backend->plugs == std::vector<uint8_t>{0});
     CHECK(backend->reports.size() == 1 && backend->reports[0].second.buttons == 0x1000);
     CHECK(pads.pluggedCount() == 1);
@@ -138,7 +139,10 @@ void testPlugSubmitOrderAndUnplug() {
     const size_t before = backend->reports.size();
     pads.receive(first.data(), first.size());
     CHECK(backend->reports.size() == before);
-    CHECK(sent.frames.size() == 1); // status is only sent once
+    size_t statusFrames = 0;
+    for (const auto& f : sent.frames) statusFrames += f.size() == 2;
+    CHECK(statusFrames == 1); // driver status is only sent once
+    CHECK(sent.frames.size() == 5); // plus one "added" frame per plug
 }
 
 void testMissingDriver() {
@@ -160,13 +164,17 @@ void testPlugFailureBacksOff() {
     auto owned = std::make_unique<FakeBackend>();
     owned->failPlug = true;
     FakeBackend* backend = owned.get();
-    VirtualGamepads pads(std::move(owned), nullptr, nullptr);
+    Sent sent;
+    VirtualGamepads pads(std::move(owned), &Sent::cb, &sent);
     for (uint16_t seq = 1; seq < 20; ++seq) {
         auto p = packet(0, true, seq);
         pads.receive(p.data(), p.size());
     }
     CHECK(backend->reports.empty());
     CHECK(pads.pluggedCount() == 0);
+    // The failure is reported to the viewer once, not on every retry.
+    CHECK(sent.frames.size() == 2);
+    CHECK(sent.frames[1] == (std::vector<uint8_t>{kGamepadStatusOpcode, 1, 1, 0, 0}));
 }
 
 } // namespace

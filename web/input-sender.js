@@ -90,6 +90,9 @@ export function decodeHostMessage(data) {
     return { type: 'gamepad-rumble', index: bytes[1], strong: bytes[2] / 255, weak: bytes[3] / 255 };
   }
   if (op === BIN_GAMEPAD_STATUS) {
+    if (len === 5 && bytes[2] === 1 && bytes[3] <= 3) {
+      return { type: 'gamepad-plug', index: bytes[3], ok: bytes[4] !== 0 };
+    }
     if (len !== 2) return null;
     return { type: 'gamepad-status', available: bytes[1] !== 0 };
   }

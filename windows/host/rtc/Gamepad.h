@@ -82,6 +82,7 @@ private:
         bool hasSeq = false;
         uint16_t seq = 0;
         uint64_t plugRetryAtMs = 0;
+        bool failReported = false;
     };
 
     NotifyFn notify_;

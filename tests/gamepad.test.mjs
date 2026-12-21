@@ -128,6 +128,9 @@ test('decodeHostMessage decodes gamepad rumble and driver status', () => {
   assert.deepEqual(decodeHostMessage(new Uint8Array([0x17, 1, 255, 0]).buffer), { type: 'gamepad-rumble', index: 1, strong: 1, weak: 0 });
   assert.equal(decodeHostMessage(new Uint8Array([0x17, 9, 1, 1]).buffer), null);
   assert.deepEqual(decodeHostMessage(new Uint8Array([0x18, 0]).buffer), { type: 'gamepad-status', available: false });
+  assert.deepEqual(decodeHostMessage(new Uint8Array([0x18, 1, 1, 2, 1]).buffer), { type: 'gamepad-plug', index: 2, ok: true });
+  assert.deepEqual(decodeHostMessage(new Uint8Array([0x18, 1, 1, 0, 0]).buffer), { type: 'gamepad-plug', index: 0, ok: false });
+  assert.equal(decodeHostMessage(new Uint8Array([0x18, 1, 1, 7, 1]).buffer), null);
 });
 
 test('native Android bridge pads are read and rumbled through window.TailRemoteAndroid', () => {
@@ -156,4 +159,18 @@ test('native Android bridge pads are read and rumbled through window.TailRemoteA
   } finally {
     delete globalThis.window;
   }
+});
+
+test('onFound reports each pad once, and non-standard pads as unsupported', () => {
+  const found = [];
+  const sent = [];
+  const pads = [
+    { index: 0, id: 'Xbox Wireless Controller (STANDARD GAMEPAD)', mapping: 'standard', connected: true, buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })), axes: [0, 0, 0, 0] },
+    { index: 1, id: 'Odd Pad', mapping: 'xr-standard', connected: true, buttons: [], axes: [] },
+  ];
+  const bridge = createGamepadBridge({ send: (e) => { sent.push(e); return true; }, getGamepads: () => pads, onFound: (pad, ok) => found.push([pad.id, ok]), now: () => 0 });
+  bridge.poll();
+  bridge.poll();
+  assert.deepEqual(found, [['Xbox Wireless Controller (STANDARD GAMEPAD)', true], ['Odd Pad', false]]);
+  assert.equal(sent.length, 1);
 });

@@ -73,7 +73,15 @@ void VirtualGamepads::receive(const uint8_t* data, size_t len) {
     if (!pad.plugged) {
         const uint64_t now = GetTickCount64();
         if (now < pad.plugRetryAtMs) return;
-        if (!backend_->plug(packet.index)) {
+        const bool ok = backend_->plug(packet.index);
+        // Tell the viewer whether the virtual controller was added, once per attempt
+        // series, so it can show "controller connected" or what went wrong.
+        if (notify_ && (ok || !pad.failReported)) {
+            const uint8_t frame[5] = {kGamepadStatusOpcode, 1, 1, packet.index, ok ? uint8_t{1} : uint8_t{0}};
+            notify_(ctx_, frame, sizeof(frame));
+        }
+        if (!ok) {
+            pad.failReported = true;
             pad.plugRetryAtMs = now + kPlugRetryMs;
             return;
         }

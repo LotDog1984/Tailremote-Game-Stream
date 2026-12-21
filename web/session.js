@@ -335,7 +335,13 @@ export function initSession({
         gamepads: null,
         gamepadNoticeShown: false,
       };
-      session.gamepads = startGamepadBridge({ send: (event) => session.sendInput(event) });
+      session.gamepads = startGamepadBridge({
+        send: (event) => session.sendInput(event),
+        onFound: (pad, supported) => {
+          const name = String(pad.id || 'Controller').replace(/\s*\(.*$/, '').trim() || 'Controller';
+          getTransfer?.()?.showToast(t(supported ? 'gamepad.found' : 'gamepad.unsupported', { name }), supported ? 3000 : 8000);
+        },
+      });
       current = session;
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);
@@ -356,6 +362,10 @@ export function initSession({
           }
           if (msg.type === 'gamepad-rumble') {
             session.gamepads?.rumble(msg);
+            return;
+          }
+          if (msg.type === 'gamepad-plug') {
+            getTransfer?.()?.showToast(t(msg.ok ? 'gamepad.added' : 'gamepad.addFailed', { n: msg.index + 1 }), msg.ok ? 3000 : 8000);
             return;
           }
           if (msg.type === 'gamepad-status') {
