@@ -772,6 +772,52 @@ void testMagnify() {
 
 } // namespace
 
+std::vector<uint8_t> makeBinaryRelMove(int16_t dx, int16_t dy) {
+    const auto ux = static_cast<uint16_t>(dx);
+    const auto uy = static_cast<uint16_t>(dy);
+    return {0x09u, 0u, static_cast<uint8_t>(ux & 0xFFu), static_cast<uint8_t>(ux >> 8),
+            static_cast<uint8_t>(uy & 0xFFu), static_cast<uint8_t>(uy >> 8)};
+}
+
+void testRelativeMouse() {
+    RecordedSink sink;
+    Input input(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink);
+
+    // Relative delta becomes a plain (non-absolute) move.
+    auto rel = makeBinaryRelMove(-12, 300);
+    input.receiveBinary(rel.data(), rel.size());
+    CHECK(sink.events.size() == 1);
+    CHECK(sink.events[0].mi.dwFlags == MOUSEEVENTF_MOVE);
+    CHECK(sink.events[0].mi.dx == -12 && sink.events[0].mi.dy == 300);
+
+    // In relative mode a click must not warp the cursor to the viewer's frozen position.
+    sink.clear();
+    auto down = makeBinaryMouseButton(true, 0);
+    auto up = makeBinaryMouseButton(false, 0);
+    input.receiveBinary(down.data(), down.size());
+    input.receiveBinary(up.data(), up.size());
+    CHECK(sink.events.size() == 2);
+    CHECK(sink.events[0].mi.dwFlags == MOUSEEVENTF_LEFTDOWN);
+    CHECK(sink.events[1].mi.dwFlags == MOUSEEVENTF_LEFTUP);
+
+    // Malformed lengths and zero deltas are ignored.
+    sink.clear();
+    rel.push_back(0);
+    input.receiveBinary(rel.data(), rel.size());
+    auto zero = makeBinaryRelMove(0, 0);
+    input.receiveBinary(zero.data(), zero.size());
+    CHECK(sink.events.empty());
+
+    // An absolute move leaves relative mode, so clicks carry their position again.
+    const uint8_t absMove[10] = {0x01u, 0u, 0x00u, 0x80u, 0x00u, 0x80u, 0u, 0u, 0u, 0u};
+    input.receiveBinary(absMove, sizeof(absMove));
+    sink.clear();
+    input.receiveBinary(down.data(), down.size());
+    CHECK(sink.events.size() == 2);
+    CHECK((sink.events[0].mi.dwFlags & MOUSEEVENTF_ABSOLUTE) != 0);
+    input.release();
+}
+
 int main(int argc, char** argv) {
     testScanCodeMapping();
     testHeldKeysRepeatReleaseAndMalformed();
@@ -780,6 +826,7 @@ int main(int argc, char** argv) {
     testFractionalWheelAndClose();
     testBinaryText();
     testMagnify();
+    testRelativeMouse();
     if (argc > 1 && std::strcmp(argv[1], "--live") == 0) {
         testLiveSendInput();
         std::printf("PASS test_input + --live (%d checks)\n", g_checks);

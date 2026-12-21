@@ -606,6 +606,9 @@ function startViewer() {
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
+    onPointerLockChange: (locked) => {
+      if (locked) transfer.showToast(t('pointerLock.on'), 4000);
+    },
   });
   panels = installPanels({
     panel,

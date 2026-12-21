@@ -1,0 +1,57 @@
+# Game streaming (controllers and game mouse)
+
+TailRemote can forward game controllers and raw mouse movement from the viewer
+to a Windows host, so games see them as if they were plugged into the host.
+
+## Host setup (Windows)
+
+Controllers appear on the host as virtual Xbox 360 controllers through the
+**ViGEmBus** driver. Install it once on the host PC:
+
+- Download the latest `ViGEmBus_*_x64_x86_arm64.exe` from
+  <https://github.com/nefarius/ViGEmBus/releases> and run it.
+- No reboot is usually needed. Reconnect the viewer afterwards.
+
+Without the driver the viewer shows a notice the first time a controller sends
+input, and everything else keeps working.
+
+## Controllers
+
+- Plug in or pair a controller on the viewing device (USB or Bluetooth) and
+  press any button so the browser exposes it.
+- Up to four controllers are forwarded. Each becomes its own XInput pad on the
+  host, in the order they were first used.
+- Rumble from the game is played back on the viewer's controller where the
+  browser supports it (Chromium-based browsers).
+- Controllers that the browser does not report with the standard layout are
+  skipped for now.
+
+Controller state goes over an unordered, no-retransmit data channel and every
+packet carries the whole state, so a lost packet is fixed by the next one
+instead of stalling input. Idle controllers are resent every 100 ms.
+
+## Game mouse (pointer lock)
+
+Press **Ctrl+Alt+Shift+M** in the viewer to capture the mouse. While captured,
+the viewer sends raw relative movement (without OS acceleration where the
+browser supports it), which is what first-person games read. Press the same
+shortcut or **Esc** to release it.
+
+## Wire format
+
+| Opcode | Direction | Layout (little endian) |
+| :--- | :--- | :--- |
+| `0x09` | viewer → host | `type, mods, dx:i16, dy:i16` relative mouse move |
+| `0x0a` | viewer → host | `type, index, flags(bit0=connected), seq:u16, buttons:u16, lt:u8, rt:u8, lx:i16, ly:i16, rx:i16, ry:i16` |
+| `0x17` | host → viewer | `type, index, largeMotor:u8, smallMotor:u8` rumble |
+| `0x18` | host → viewer | `type, available:u8` virtual controller driver status |
+
+Buttons use the XInput (`XINPUT_GAMEPAD_*`) bitmask; stick Y axes are positive
+up, as in XInput.
+
+## Not yet supported
+
+- Controllers on macOS and Linux hosts (Linux will use `uinput`).
+- DualShock 4 / DualSense emulation, gyro, touchpad and adaptive triggers.
+- Passing through arbitrary USB devices (wheels, flight sticks); see the phased
+  plan for USB/IP.

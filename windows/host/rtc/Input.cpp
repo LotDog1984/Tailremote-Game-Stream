@@ -250,6 +250,7 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
             lastPointerSeq_ = seq;
             hasPointerSeq_ = true;
         }
+        relativeMouse_ = false;
         mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
             normCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
             normCoord(static_cast<double>(yRaw) / 65535.0, bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
@@ -269,9 +270,11 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
                 hasPointerSeq_ = true;
             }
         }
-        mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
-            normCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
-            normCoord(static_cast<double>(yRaw) / 65535.0, bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
+        if (!relativeMouse_) {
+            mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                normCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
+                normCoord(static_cast<double>(yRaw) / 65535.0, bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
+        }
         mouseButton(button, tag == 0x02);
         break;
     }
@@ -283,7 +286,7 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
         const float dxRaw = readLEFloat(data + 7);
         const float dyRaw = readLEFloat(data + 11);
         if (!std::isfinite(dxRaw) || !std::isfinite(dyRaw)) return;
-        if (flags & 0x02u) {
+        if ((flags & 0x02u) && !relativeMouse_) {
             mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
                 normCoord(static_cast<double>(xRaw) / 65535.0, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
                 normCoord(static_cast<double>(yRaw) / 65535.0, bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
@@ -333,6 +336,14 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
             static_cast<double>(xRaw) / 65535.0,
             static_cast<double>(yRaw) / 65535.0,
             static_cast<double>(amount));
+        break;
+    }
+    case 0x09: { // relative mouse (pointer lock): type(u8=9), mods(u8), dx(i16le), dy(i16le)
+        if (len != 6) return;
+        const auto dx = static_cast<int16_t>(readLE16(data + 2));
+        const auto dy = static_cast<int16_t>(readLE16(data + 4));
+        relativeMouse_ = true;
+        if (dx || dy) mouse(MOUSEEVENTF_MOVE, dx, dy);
         break;
     }
     default:

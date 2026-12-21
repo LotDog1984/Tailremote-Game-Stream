@@ -1,0 +1,107 @@
+#include "Gamepad.h"
+
+namespace tv {
+namespace {
+uint16_t readLE16(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0] | (p[1] << 8));
+}
+int16_t readLEI16(const uint8_t* p) {
+    return static_cast<int16_t>(readLE16(p));
+}
+constexpr uint64_t kPlugRetryMs = 2000;
+}
+
+bool parseGamepadPacket(const uint8_t* data, size_t len, GamepadPacket& out) {
+    // type(u8=0x0a) index(u8) flags(u8: bit0=connected) seq(u16)
+    // buttons(u16) lt(u8) rt(u8) lx(i16) ly(i16) rx(i16) ry(i16)
+    if (!data || len != kGamepadPacketSize || data[0] != kGamepadOpcode) return false;
+    if (data[1] >= kMaxGamepads || (data[2] & ~0x01u) != 0) return false;
+    out.index = data[1];
+    out.connected = (data[2] & 0x01u) != 0;
+    out.seq = readLE16(data + 3);
+    out.report.buttons = readLE16(data + 5);
+    out.report.leftTrigger = data[7];
+    out.report.rightTrigger = data[8];
+    out.report.thumbLX = readLEI16(data + 9);
+    out.report.thumbLY = readLEI16(data + 11);
+    out.report.thumbRX = readLEI16(data + 13);
+    out.report.thumbRY = readLEI16(data + 15);
+    return true;
+}
+
+VirtualGamepads::VirtualGamepads(NotifyFn notify, void* ctx)
+    : notify_(notify), ctx_(ctx), backend_(makeViGEmBackend(&VirtualGamepads::onRumble, this)) {}
+
+VirtualGamepads::VirtualGamepads(std::unique_ptr<GamepadBackend> backend, NotifyFn notify, void* ctx)
+    : notify_(notify), ctx_(ctx), backend_(std::move(backend)) {}
+
+VirtualGamepads::~VirtualGamepads() {
+    close();
+}
+
+void VirtualGamepads::onRumble(void* ctx, uint8_t slot, uint8_t largeMotor, uint8_t smallMotor) {
+    // Runs on a backend thread; must not take mutex_ (unplug waits for that thread).
+    auto* self = static_cast<VirtualGamepads*>(ctx);
+    if (!self->notify_ || slot >= kMaxGamepads) return;
+    const uint8_t frame[4] = {kGamepadRumbleOpcode, slot, largeMotor, smallMotor};
+    self->notify_(self->ctx_, frame, sizeof(frame));
+}
+
+void VirtualGamepads::receive(const uint8_t* data, size_t len) {
+    GamepadPacket packet;
+    if (!parseGamepadPacket(data, len, packet)) return;
+    std::lock_guard lock(mutex_);
+    if (closed_ || !backend_) return;
+    if (!statusSent_) {
+        statusSent_ = true;
+        available_ = backend_->available();
+        if (notify_) {
+            const uint8_t frame[2] = {kGamepadStatusOpcode, available_ ? uint8_t{1} : uint8_t{0}};
+            notify_(ctx_, frame, sizeof(frame));
+        }
+    }
+    if (!available_) return;
+
+    Pad& pad = pads_[packet.index];
+    if (!packet.connected) {
+        if (pad.plugged) backend_->unplug(packet.index);
+        pad = Pad{};
+        return;
+    }
+    // Packets arrive on an unordered channel; drop anything older than the last applied.
+    if (pad.hasSeq && static_cast<int16_t>(static_cast<uint16_t>(packet.seq - pad.seq)) <= 0) return;
+    if (!pad.plugged) {
+        const uint64_t now = GetTickCount64();
+        if (now < pad.plugRetryAtMs) return;
+        if (!backend_->plug(packet.index)) {
+            pad.plugRetryAtMs = now + kPlugRetryMs;
+            return;
+        }
+        pad.plugged = true;
+    }
+    pad.hasSeq = true;
+    pad.seq = packet.seq;
+    backend_->submit(packet.index, packet.report);
+}
+
+void VirtualGamepads::unplugAllLocked() {
+    for (unsigned i = 0; i < kMaxGamepads; ++i) {
+        if (pads_[i].plugged && backend_) backend_->unplug(static_cast<uint8_t>(i));
+        pads_[i] = Pad{};
+    }
+}
+
+void VirtualGamepads::close() {
+    std::lock_guard lock(mutex_);
+    closed_ = true;
+    unplugAllLocked();
+}
+
+unsigned VirtualGamepads::pluggedCount() const {
+    std::lock_guard lock(mutex_);
+    unsigned count = 0;
+    for (const auto& pad : pads_) count += pad.plugged ? 1u : 0u;
+    return count;
+}
+
+} // namespace tv

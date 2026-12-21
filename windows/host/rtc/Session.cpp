@@ -45,6 +45,7 @@ bool Rtc::ensureHevcSupported() {
 Session::Session(Rtc& rtc, Display display, int fps, int maxBitrate, bool showCursor,
                  Input::InputSink inputSink, void* inputSinkCtx)
     : rtc_(rtc), display_(std::move(display)), input_(display_.bounds, inputSink, inputSinkCtx),
+      gamepads_(&Session::onGamepadNotifyCb, this),
       fps_(fps), maxBitrate_(maxBitrate),
       maxBitrateLimit_(std::max(kMinBitrateBps, maxBitrate)),
       lastTargetBitrate_(std::min(kDefaultBweStartBps, std::max(kMinBitrateBps, maxBitrate))),
@@ -91,6 +92,7 @@ Session::~Session() {
         videoToStop = std::move(video_);
     }
     videoToStop.reset();
+    gamepads_.close();
     if (transport_) {
         tailrtc_destroy(transport_);
         transport_ = nullptr;
@@ -105,6 +107,11 @@ Session::~Session() {
 void Session::closeSession() {
     closed_.store(true, std::memory_order_release);
     input_.close();
+    gamepads_.close();
+}
+
+void Session::onGamepadNotifyCb(void* ud, const uint8_t* data, size_t len) {
+    static_cast<Session*>(ud)->sendBinary(data, len);
 }
 
 void Session::onConnectedCb(void* ud) {
@@ -155,8 +162,12 @@ void Session::onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len) 
     auto* self = static_cast<Session*>(ud);
     if (!data || len == 0 || self->closed_.load(std::memory_order_acquire)) return;
     self->peerEventCount_.fetch_add(1, std::memory_order_relaxed);
-    if (data[0] >= 0x01 && data[0] <= 0x08) {
+    if (data[0] >= 0x01 && data[0] <= 0x09) {
         self->input_.receiveBinary(data, len);
+        return;
+    }
+    if (data[0] == kGamepadOpcode) {
+        self->gamepads_.receive(data, len);
         return;
     }
     std::string_view msg(reinterpret_cast<const char*>(data), len);

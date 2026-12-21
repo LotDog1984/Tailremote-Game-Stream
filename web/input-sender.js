@@ -6,6 +6,7 @@ const BIN_KEY_DOWN = 0x05;
 const BIN_KEY_UP = 0x06;
 const BIN_TEXT = 0x07;
 const BIN_MAGNIFY = 0x08;
+const BIN_MOUSE_REL = 0x09;
 
 const BIN_CURSOR_EMBEDDED = 0x10;
 const BIN_CURSOR_SHAPE = 0x11;
@@ -14,6 +15,8 @@ const BIN_CLIPBOARD_FILE = 0x13;
 const BIN_SAS_RESULT = 0x14;
 const BIN_CLIPBOARD_RICH = 0x15;
 const BIN_HOST_UPDATE = 0x16;
+const BIN_GAMEPAD_RUMBLE = 0x17;
+const BIN_GAMEPAD_STATUS = 0x18;
 
 const HOST_UPDATE_STATES = ['idle', 'checking', 'available', 'downloading', 'verifying', 'installing', 'error'];
 const utf8Encoder = new TextEncoder();
@@ -81,6 +84,14 @@ export function decodeHostMessage(data) {
   }
   if (op === BIN_CLIPBOARD_RICH) {
     return { type: 'clipboard-rich' };
+  }
+  if (op === BIN_GAMEPAD_RUMBLE) {
+    if (len !== 4 || bytes[1] > 3) return null;
+    return { type: 'gamepad-rumble', index: bytes[1], strong: bytes[2] / 255, weak: bytes[3] / 255 };
+  }
+  if (op === BIN_GAMEPAD_STATUS) {
+    if (len !== 2) return null;
+    return { type: 'gamepad-status', available: bytes[1] !== 0 };
   }
   if (op === BIN_HOST_UPDATE) {
     if (len < 9) return null;
@@ -511,7 +522,34 @@ export function inputSender(channel, mouseChannel) {
       flushMove();
       return true;
     }
+    if (event.type === 'gamepad') {
+      // Full controller state: loss-tolerant, so prefer the unordered no-retransmit channel.
+      const target = mouseChannel?.readyState === 'open' ? mouseChannel : channel;
+      if (target.readyState !== 'open' || !(event.bytes instanceof Uint8Array)) return false;
+      target.send(event.bytes);
+      return true;
+    }
     if (channel.readyState !== 'open') return false;
+    if (event.type === 'relmove') {
+      // Relative deltas must not be lost, so they ride the reliable ordered channel.
+      flushWheel(true);
+      let dx = Math.round(Number(event.dx) || 0);
+      let dy = Math.round(Number(event.dy) || 0);
+      while (dx !== 0 || dy !== 0) {
+        const sx = Math.max(-32768, Math.min(32767, dx));
+        const sy = Math.max(-32768, Math.min(32767, dy));
+        const buf = new ArrayBuffer(6);
+        const view = new DataView(buf);
+        view.setUint8(0, BIN_MOUSE_REL);
+        view.setUint8(1, event.modifiers & 0xff);
+        view.setInt16(2, sx, true);
+        view.setInt16(4, sy, true);
+        channel.send(buf);
+        dx -= sx;
+        dy -= sy;
+      }
+      return true;
+    }
     if (event.type === 'wheel') {
       flushMoveReliable();
       if (

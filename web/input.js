@@ -9,7 +9,7 @@ export { canSwapCtrlCmd };
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, onPointerLockChange, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
@@ -358,7 +358,45 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
   }
 
+  // Game mouse: pointer lock sends raw relative deltas (what first-person games
+  // read) instead of absolute positions. Toggle with Ctrl+Alt+Shift+M; Esc
+  // also releases it, as the browser enforces.
+  let pointerLocked = false;
+  const isPointerLocked = () => pointerLocked;
+  function togglePointerLock() {
+    if (document.pointerLockElement === stage) {
+      document.exitPointerLock?.();
+      return;
+    }
+    if (!stage.requestPointerLock) return;
+    let request;
+    try {
+      // unadjustedMovement skips OS mouse acceleration where it is supported.
+      request = stage.requestPointerLock({ unadjustedMovement: true });
+    } catch {
+      request = null;
+    }
+    request?.catch?.(() => {
+      try { stage.requestPointerLock(); } catch {}
+    });
+  }
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === stage;
+    if (locked === pointerLocked) return;
+    pointerLocked = locked;
+    stage.classList.toggle('pointer-locked', locked);
+    onPointerLockChange?.(locked);
+  });
+  const isPointerLockShortcut = (event) =>
+    event.type === 'keydown' && event.code === 'KeyM' && event.ctrlKey && event.altKey && event.shiftKey && !event.metaKey;
+
   stage.addEventListener('mousedown', (event) => {
+    if (pointerLocked) {
+      if (!buttonBits[event.button]) return;
+      event.preventDefault();
+      pointer('down', event.button, modifiers(event), 1);
+      return;
+    }
     reconcileButtons(event);
     if (event.button === 3 || event.button === 4) event.preventDefault();
     const p = pointAt(event.clientX, event.clientY);
@@ -369,6 +407,12 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     pointer('down', event.button, modifiers(event), event.detail);
   });
   window.addEventListener('mousemove', (event) => {
+    if (pointerLocked) {
+      if (event.movementX || event.movementY) {
+        transmit({ type: 'relmove', dx: event.movementX, dy: event.movementY, modifiers: modifiers(event) });
+      }
+      return;
+    }
     updateHudAvoidance(event.clientX, event.clientY);
     reconcileButtons(event);
     if (!state.buttons && !stage.contains(event.target)) return;
@@ -488,6 +532,11 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     return matchesResolvedEntry(raw, event, resolvedCodes.get(raw));
   }
   function hardwareKey(event) {
+    if (isPointerLockShortcut(event)) {
+      event.preventDefault();
+      if (!event.repeat) togglePointerLock();
+      return;
+    }
     const down = event.type === 'keydown';
     const raw = rawKeyCode(event);
     let code;
@@ -764,6 +813,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       renderCursor();
     },
     flushPendingTap,
+    isPointerLocked,
+    togglePointerLock,
     mouseButtonDown(button) {
       if (!zoom.frame || !buttonBits[button]) return;
       moveMouse(0, 0);

@@ -26,6 +26,8 @@ const EN_DICT = {
   "net.slowHintCheckRelay": "Slow connection · Check relay in Stream",
   "net.switchedH264": "Switched to H.264 for smoother playback.",
   "toast.dismiss": "Dismiss",
+  "gamepad.noDriver": "Controllers need ViGEmBus on the host PC. Install it, then reconnect.",
+  "pointerLock.on": "Mouse captured for games. Press Ctrl+Alt+Shift+M or Esc to release.",
   "drop.downloads.title": "Downloads",
   "drop.desktop.title": "Desktop",
   "drop.clipboard.title": "Clipboard",

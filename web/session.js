@@ -5,6 +5,7 @@ import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
 import { decodeHostMessage } from './input-sender.js';
+import { startGamepadBridge } from './gamepad.js';
 import {
   $,
   resetRemoteCursor,
@@ -228,6 +229,7 @@ export function initSession({
     session.stopPresentationWatchdog?.();
     clearFirstFrameWatchdog(session, false);
     session.sendInput?.cancelPending?.();
+    session.gamepads?.stop();
     if (session === current) {
       clearTimeout(pauseResumeTimer);
       pauseResumeTimer = null;
@@ -326,7 +328,10 @@ export function initSession({
         audio: prefs.audio,
         id: null,
         offerMaxSize: null,
+        gamepads: null,
+        gamepadNoticeShown: false,
       };
+      session.gamepads = startGamepadBridge({ send: (event) => session.sendInput(event) });
       current = session;
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);
@@ -343,6 +348,17 @@ export function initSession({
           if (!msg || current !== session) return;
           if (msg.type === 'host-update-state') {
             ov()?.receiveHostUpdate(msg.update);
+            return;
+          }
+          if (msg.type === 'gamepad-rumble') {
+            session.gamepads?.rumble(msg);
+            return;
+          }
+          if (msg.type === 'gamepad-status') {
+            if (!msg.available && !session.gamepadNoticeShown) {
+              session.gamepadNoticeShown = true;
+              getTransfer?.()?.showToast(t('gamepad.noDriver'), 8000);
+            }
             return;
           }
           if (msg.type === 'sas-result') {

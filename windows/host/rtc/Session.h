@@ -1,5 +1,6 @@
 #pragma once
 #include "media/CapturePolicy.h"
+#include "Gamepad.h"
 #include "Input.h"
 #include "Loopback.h"
 #include "RtcMedia.h"
@@ -78,6 +79,7 @@ private:
     static void onTargetBitrateCb(void* ud, uint32_t bps);
     static void onDataChannelOpenCb(void* ud, const char* label);
     static void onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len);
+    static void onGamepadNotifyCb(void* ud, const uint8_t* data, size_t len);
 
     void closeSession();
     void configureStream(int fps, int maxBitrate);
@@ -87,6 +89,7 @@ private:
     Rtc& rtc_;
     Display display_;
     Input input_;
+    VirtualGamepads gamepads_;
     tailrtc_t* transport_ = nullptr;
     tailrtc_video_codec_t negotiatedCodec_ = TAILRTC_CODEC_H264;
     CaptureFitPolicy fitPolicy_{};
