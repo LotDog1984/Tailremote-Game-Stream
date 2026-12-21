@@ -21,7 +21,9 @@ import android.view.inputmethod.EditorInfo;
 import android.webkit.PermissionRequest;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -124,7 +126,8 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams rowParams() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(640), LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                gamepads.isTv() ? dp(640) : LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         p.bottomMargin = dp(10);
         return p;
     }
@@ -271,13 +274,128 @@ public final class MainActivity extends Activity {
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 // Tailscale HTTPS certificates are publicly trusted; never accept a bad one.
                 handler.cancel();
-                Toast.makeText(MainActivity.this, "Certificate error: check the PC address", Toast.LENGTH_LONG).show();
+                if (view == web) showLoadError(url, getString(R.string.error_certificate));
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (view != web || !request.isForMainFrame()) return;
+                showLoadError(url, getString(R.string.error_unreachable, String.valueOf(error.getDescription())));
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (view == web && request.isForMainFrame()) mainFrameStatus = response.getStatusCode();
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String pageUrl, android.graphics.Bitmap favicon) {
+                if (view == web) pageLoaded = false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String pageUrl) {
+                if (view != web) return;
+                pageLoaded = true;
+                // The PC answers refusals as plain JSON; show them as a message, not a blank screen.
+                view.evaluateJavascript(
+                        "(function(){var t=document.contentType||'';"
+                                + "if(!/json|text\\/plain/.test(t)&&document.body&&document.body.children.length)return '';"
+                                + "return (document.body?document.body.innerText:'').slice(0,400)||'(empty page)';})()",
+                        result -> {
+                            if (view != web || result == null) return;
+                            String text = jsString(result);
+                            if (text.isEmpty()) return;
+                            showLoadError(url, explainHostError(text, mainFrameStatus));
+                        });
             }
         });
+        mainFrameStatus = 0;
+        pageLoaded = false;
         setContentView(web);
         enterImmersive();
         web.requestFocus();
         web.loadUrl(url);
+        final WebView started = web;
+        started.postDelayed(() -> {
+            if (started == web && !pageLoaded) showLoadError(url, getString(R.string.error_timeout));
+        }, LOAD_TIMEOUT_MS);
+    }
+
+    private static final long LOAD_TIMEOUT_MS = 25000;
+    private int mainFrameStatus;
+    private boolean pageLoaded;
+
+    /** Decodes the JSON string that evaluateJavascript hands back. */
+    static String jsString(String json) {
+        if (json == null || json.equals("null") || json.length() < 2 || json.charAt(0) != '"') return "";
+        try {
+            return new org.json.JSONArray("[" + json + "]").getString(0);
+        } catch (org.json.JSONException e) {
+            return "";
+        }
+    }
+
+    /** Turns the PC's refusal into a sentence that says what to do. */
+    private String explainHostError(String body, int status) {
+        String message = body;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(body);
+            if (o.has("error")) message = o.optString("error", body);
+        } catch (org.json.JSONException ignored) {
+            // not JSON: show the text as it is
+        }
+        if (message.contains("Private same-origin")) return getString(R.string.error_not_allowed);
+        if (message.contains("Direct Network is disabled")) return getString(R.string.error_lan_off);
+        String prefix = status >= 400 ? "HTTP " + status + ": " : "";
+        return getString(R.string.error_host, prefix + message);
+    }
+
+    /** A clear message with Try again and Change PC, instead of a blank page. */
+    private void showLoadError(String url, String message) {
+        if (isFinishing()) return;
+        destroyWeb();
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setBackgroundColor(Color.rgb(17, 24, 39));
+        int pad = gamepads.isTv() ? dp(64) : dp(20);
+        root.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.error_title);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, rowParams());
+
+        TextView body = new TextView(this);
+        body.setText(message);
+        body.setTextColor(Color.rgb(203, 213, 225));
+        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        body.setGravity(Gravity.CENTER);
+        body.setPadding(0, dp(8), 0, dp(4));
+        root.addView(body, rowParams());
+
+        TextView where = new TextView(this);
+        where.setText(url);
+        where.setTextColor(Color.rgb(148, 163, 184));
+        where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        where.setGravity(Gravity.CENTER);
+        where.setPadding(0, 0, 0, dp(16));
+        root.addView(where, rowParams());
+
+        Button retry = tvButton(getString(R.string.error_retry));
+        retry.setGravity(Gravity.CENTER);
+        retry.setOnClickListener(v -> showViewer(url));
+        root.addView(retry, rowParams());
+        Button change = tvButton(getString(R.string.error_change));
+        change.setGravity(Gravity.CENTER);
+        change.setOnClickListener(v -> showSetup(url));
+        root.addView(change, rowParams());
+
+        setContentView(root);
+        retry.requestFocus();
     }
 
     private void destroyWeb() {
