@@ -473,7 +473,7 @@ export function installPanels({
     refreshBadges();
     syncDataSaverUi?.(currentPrefs.dataSaver);
     const current = getCurrent();
-    const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver);
+    const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver, currentPrefs.resolution);
     if (current && !sameOfferMaxSize(current.offerMaxSize, nextMaxSize)) {
       connect();
       return;
@@ -495,6 +495,18 @@ export function installPanels({
     updateLiveStream({ updateBitrate: true, maxBitrateMbps: streamMode(currentPrefs).maxBitrateMbps });
   }
 
+  // Stream resolution: changing the size cap needs a new offer, so reconnect.
+  function setResolution(value) {
+    const currentPrefs = getPrefs();
+    if (!currentPrefs || currentPrefs.resolution === value) return;
+    currentPrefs.resolution = value;
+    save();
+    refreshBadges();
+    const current = getCurrent();
+    const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver, value);
+    if (current && !sameOfferMaxSize(current.offerMaxSize, nextMaxSize)) connect();
+  }
+
   $('qualityButton').onclick = () => {
     if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
     const streamPanel = renderStreamPanel({
@@ -514,6 +526,7 @@ export function installPanels({
       preference,
       setDataSaver,
       setBitrate,
+      setResolution,
       refreshHud,
       subscribeRtcStats,
       getLatestRtcStats,

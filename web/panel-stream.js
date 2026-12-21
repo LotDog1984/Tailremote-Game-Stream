@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
+import { RESOLUTION_CHOICES } from './display-mode.js';
 
 export function formatNetworkPath(path) {
   if (!path) return '';
@@ -115,6 +116,7 @@ export function renderStreamPanel({
   preference,
   setDataSaver,
   setBitrate,
+  setResolution,
   refreshHud,
   subscribeRtcStats,
   getLatestRtcStats,
@@ -134,6 +136,14 @@ export function renderStreamPanel({
   );
   const modeButtons = [...modeRow.querySelectorAll('.segmented button')];
   const bitrate = bitrateField(content, prefs, setBitrate);
+  selectField(
+    content,
+    t('panel.resolution'),
+    RESOLUTION_CHOICES.map((value) => [value, t('panel.resolution.' + value)]),
+    prefs.resolution || 'auto',
+    (value) => setResolution?.(value),
+  );
+  content.append(el('p', t('panel.resolutionDesc'), 'sub'));
   const syncDataSaverUi = (isSaver) => {
     if (modeButtons[0]) modeButtons[0].setAttribute('aria-pressed', String(!isSaver));
     if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));

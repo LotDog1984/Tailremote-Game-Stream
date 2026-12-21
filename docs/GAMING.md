@@ -70,6 +70,15 @@ The stream panel's Bitrate slider is Auto (bandwidth estimation up to
 50 Mbps) or a ceiling from 2 to 150 Mbps, applied live through
 `/api/sessions/{id}/stream`.
 
+## Resolution
+
+The stream panel's **Stream resolution** is Auto (fit the viewer's screen),
+720p, 1080p, 1440p, 4K or Native. Presets are sent as `maxWidth`/`maxHeight`
+in the offer, so the host scales down before encoding; Native sends no cap.
+Data Saver still caps at 1080p. Changing it reconnects. The PC's own display
+mode is set separately in the Display panel (Host resolution, Match my
+screen, Restore, or a virtual display); the TV menu opens it as **Display**.
+
 ## Codecs and HDR
 
 With the codec on Automatic the viewer asks for AV1, then HEVC, then H.264:

@@ -66,7 +66,7 @@ export function moveFocus(container, key) {
   return true;
 }
 
-export function installTvMode({ t, panel, getCurrent, isPickerOpen, appsEnabled, openApps, openStreamSettings, disconnect, closePanel }) {
+export function installTvMode({ t, panel, getCurrent, isPickerOpen, appsEnabled, openApps, openStreamSettings, openDisplaySettings, disconnect, closePanel }) {
   document.body.classList.add('tv-mode');
   const menu = document.createElement('div');
   menu.id = 'tvMenu';
@@ -82,6 +82,7 @@ export function installTvMode({ t, panel, getCurrent, isPickerOpen, appsEnabled,
   const actions = () => [
     ['resume', t('tv.resume'), () => close()],
     ...(appsEnabled() ? [['apps', t('tv.apps'), () => { close(); openApps(); }]] : []),
+    ...(getCurrent() && openDisplaySettings ? [['display', t('tv.display'), () => { close(); openDisplaySettings(); focusPanelSoon(); }]] : []),
     ...(getCurrent() ? [['settings', t('tv.settings'), () => { close(); openStreamSettings(); focusPanelSoon(); }]] : []),
     ['disconnect', t('tv.disconnect'), () => { close(); disconnect(); }],
     ['host', t('tv.changePc'), () => { close(); window.TailRemoteAndroid?.changeHost?.(); }],

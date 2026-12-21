@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { createAppPicker } from './apps.js';
 import { installTvMode, isTvApp } from './tv.js';
 import { setAudioOffer } from './codec.js';
-import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
+import { normalizeResolution, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
@@ -60,6 +60,8 @@ const DEFAULTS = {
   fpsCap: 'auto',
   // 'auto' lets bandwidth estimation pick up to 50 Mbps; a number (Mbps) is the user's ceiling.
   bitrate: 'auto',
+  // 'auto' fits this screen; '720p'…'2160p' cap the stream; 'native' sends the host's full size.
+  resolution: 'auto',
 };
 
 startViewer();
@@ -449,6 +451,7 @@ function startViewer() {
     prefs.gameMode = Boolean(prefs.gameMode);
     if (prefs.fpsCap !== 'auto' && !Number.isInteger(prefs.fpsCap)) prefs.fpsCap = 'auto';
     if (prefs.bitrate !== 'auto' && !(Number.isInteger(prefs.bitrate) && prefs.bitrate >= 1 && prefs.bitrate <= 150)) prefs.bitrate = 'auto';
+    prefs.resolution = normalizeResolution(prefs.resolution);
     prefs.fps = streamMode(prefs).fps;
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
@@ -477,7 +480,7 @@ function startViewer() {
       prevCodec === prefs.codec &&
       prevHdrActive === Boolean(prefs.hdr && display.hdr) &&
       !(prefs.audio && !prevSession.audio) &&
-      sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver)))
+      sameOfferMaxSize(prevSession.offerMaxSize, resolveOfferMaxSize(touchViewer, display, Boolean(prefs.dataSaver), prefs.resolution))
     ) {
       try {
         while (prevSession.switching) {
@@ -756,6 +759,7 @@ function startViewer() {
       appsEnabled: () => appsEnabled,
       openApps: () => $('appsButton').onclick(),
       openStreamSettings: () => $('qualityButton').click(),
+      openDisplaySettings: () => panels.openDisplayPanel(),
       closePanel: panels.closePanel,
       disconnect: () => {
         panels.closePanel();

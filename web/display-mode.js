@@ -90,7 +90,33 @@ export function viewerMatchTarget(platform, { hiDPI, virtual = false } = {}) {
   return virtual ? normalizeMacVirtualTarget(target) : target;
 }
 
-export function resolveOfferMaxSize(touchViewer, display = null, dataSaver = false) {
+// Stream resolution presets (landscape size; swapped for a portrait host). The
+// host only scales down, so a preset above the host's resolution streams native.
+export const RESOLUTION_PRESETS = {
+  '720p': [1280, 720],
+  '1080p': [1920, 1080],
+  '1440p': [2560, 1440],
+  '2160p': [3840, 2160],
+};
+export const RESOLUTION_CHOICES = ['auto', '720p', '1080p', '1440p', '2160p', 'native'];
+
+export function normalizeResolution(value) {
+  return RESOLUTION_CHOICES.includes(value) ? value : 'auto';
+}
+
+// 'auto' fits the stream to this screen; a preset caps it; 'native' sends the
+// host's full resolution. Data Saver still caps at 1080p.
+export function resolveOfferMaxSize(touchViewer, display = null, dataSaver = false, resolution = 'auto') {
+  if (resolution === 'native' && !dataSaver) return null;
+  const preset = RESOLUTION_PRESETS[resolution];
+  if (preset) {
+    const hostW = Number(display?.pixelWidth ?? display?.width) || 0;
+    const hostH = Number(display?.pixelHeight ?? display?.height) || 0;
+    const portrait = hostW > 0 && hostH > 0 && hostH > hostW;
+    let [w, h] = preset;
+    if (dataSaver) [w, h] = [Math.min(w, 1920), Math.min(h, 1080)];
+    return portrait ? { maxWidth: h, maxHeight: w } : { maxWidth: w, maxHeight: h };
+  }
   if (touchViewer) {
     const longCap = dataSaver ? 1920 : 3840;
     const shortCap = dataSaver ? 1080 : 2160;

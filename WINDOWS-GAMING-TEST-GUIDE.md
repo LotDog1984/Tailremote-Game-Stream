@@ -127,6 +127,16 @@ Then in the viewer:
   ceiling from 2 to 150 Mbps: higher is sharper, lower keeps latency down on
   Wi-Fi. It applies to the running stream without reconnecting. The stream
   still drops below it if the network is congested.
+- **Stream resolution** (stream panel): **Auto** fits the stream to the
+  viewer's screen. **720p**, **1080p**, **1440p** and **4K** cap it (the PC
+  scales the picture down before encoding, so lower is lighter on bitrate and
+  faster to encode). **Native** always sends the PC's full resolution. The
+  stream reconnects for a second when you change it. This doesn't change the
+  PC's own screen.
+- **Host resolution** (Display panel, or **Display** in the TV menu): changes
+  the PC's actual display mode. **Match my screen** sets it to the viewer's
+  resolution, and **Restore** puts it back. A virtual display (Display panel)
+  gives the stream its own screen at the viewer's size.
 - Leave the codec on **Automatic**. It picks AV1, then HEVC (H.265), then
   H.264, using the first one that both the PC encodes and the viewer decodes
   in hardware. To force one, pick it under **Advanced > Codec**.
@@ -174,6 +184,10 @@ down one codec by itself and shows a notice.
       game (not Steam) closes. **Quit** on the list closes the game.
 - [ ] **Bitrate:** set 10 Mbps, then 80 Mbps, while streaming. The HUD's
       bitrate follows within a few seconds without a reconnect.
+- [ ] **Resolution:** set Stream resolution to 720p, then 4K/Native. The
+      HUD's resolution follows after a short reconnect. In the Display panel,
+      **Match my screen** changes the PC's display mode and **Restore** puts it
+      back.
 - [ ] **Keyboard and mouse:** type in Notepad and click around.
 - [ ] **Game mouse:** in a first-person game, press **Ctrl+Alt+Shift+M**. The
       mouse should turn the camera smoothly without hitting a screen edge.
