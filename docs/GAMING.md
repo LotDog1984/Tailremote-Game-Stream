@@ -51,6 +51,16 @@ the host display (or virtual display) and the viewer's screen run that fast.
 The stream panel's **Frame rate** setting picks Auto (the highest common rate)
 or a fixed rate such as 60 fps.
 
+## Codecs and HDR
+
+With the codec on Automatic the viewer asks for AV1, then HEVC, then H.264:
+the first one the host's GPU encodes and the viewer's device decodes in
+hardware. AV1 encoding needs an RTX 40, RX 7000 or Intel Arc / Core Ultra GPU
+on the host. HDR10 uses HEVC Main10 and is available on Windows hosts; AV1
+streams are 8-bit SDR. If a stream never decodes, the viewer drops one codec
+and reconnects. The full support table is in
+[WINDOWS-GAMING-TEST-GUIDE.md](WINDOWS-GAMING-TEST-GUIDE.md).
+
 ## Google TV / Android TV
 
 The TailRemote TV app ([android-tv/](../android-tv/README.md)) reads
@@ -74,5 +84,4 @@ up, as in XInput.
 
 - Controllers on macOS and Linux hosts (Linux will use `uinput`).
 - DualShock 4 / DualSense emulation, gyro, touchpad and adaptive triggers.
-- Passing through arbitrary USB devices (wheels, flight sticks); see the phased
-  plan for USB/IP.
+- 10-bit AV1 and HDR over AV1.

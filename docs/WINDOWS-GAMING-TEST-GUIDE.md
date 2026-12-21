@@ -85,7 +85,26 @@ Then in the viewer:
   or pin a rate such as **60 fps**. 90, 120, 144, 165 and 240 fps appear when
   both the PC display and the viewer screen run that fast. On 60 Hz screens
   the stream simply runs at 60 fps.
-- Leave the codec on **Automatic**. HEVC is used when both sides support it.
+- Leave the codec on **Automatic**. It picks AV1, then HEVC (H.265), then
+  H.264, using the first one that both the PC encodes and the viewer decodes
+  in hardware. To force one, pick it under **Advanced > Codec**.
+- For HDR, turn Windows HDR on for that display and set **HDR** to On in the
+  stream panel (the switch shows only on HDR displays).
+
+### Codec and HDR support
+
+| | H.264 | HEVC (H.265) | AV1 | HDR10 |
+|---|---|---|---|---|
+| NVIDIA (NVENC) | All | GTX 900 (2nd-gen Maxwell) and newer | RTX 40 and newer | HEVC Main10 |
+| AMD (AMF) | All | RX 400 and newer | RX 7000 and newer | HEVC Main10 |
+| Intel (QSV) | All | 6th gen Core and newer | Arc and Core Ultra | HEVC Main10 |
+| No GPU encoder | Software | No | No | No |
+
+The viewer must also decode the codec in hardware: AV1 needs, for example,
+an RTX 30 / RX 6000 / Intel 11th gen or newer PC, an M3 or newer Mac, or a
+TV whose chip decodes AV1 (Google TV Streamer does; check older TVs' specs). HDR needs a Chromium browser or the TV app on an HDR screen. AV1 streams
+are SDR; when HDR is on, HEVC Main10 is used instead. If a stream never shows
+a picture, the viewer steps down one codec by itself and shows a notice.
 
 ## 5. Test checklist
 
@@ -93,6 +112,12 @@ Then in the viewer:
       shows the expected resolution and fps.
 - [ ] **Game mode latency:** move a window quickly or play a fast game. With
       Game mode on there should be no half-second freezes on scene changes.
+- [ ] **Codec:** with Automatic, the HUD shows AV1 on an RTX 40 / RX 7000 /
+      Arc PC with an AV1-capable viewer, otherwise HEVC or H.264. Force each
+      codec under Advanced and check that the picture is clean at the same
+      bitrate.
+- [ ] **HDR:** with Windows HDR on and HDR set to On, the HUD shows HEVC and
+      bright highlights look brighter than in SDR.
 - [ ] **Keyboard and mouse:** type in Notepad and click around.
 - [ ] **Game mouse:** in a first-person game, press **Ctrl+Alt+Shift+M**. The
       mouse should turn the camera smoothly without hitting a screen edge.
