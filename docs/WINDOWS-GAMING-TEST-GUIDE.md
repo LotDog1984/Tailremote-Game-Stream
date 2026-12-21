@@ -47,7 +47,45 @@ replace this build.
 4. Optional: in TailRemote's panel, enable the **virtual display** if you want
    the stream to match each viewer's resolution and refresh rate.
 
-## 3. Choose how viewers connect
+## 3. Set up your games (app list)
+
+Like Apollo, the viewer can open on a list of apps instead of the desktop.
+
+1. On the PC, open a terminal and run `tailremote apps` (in the TailRemote
+   install folder if it is not on your PATH). Notepad opens `apps.json` in
+   your AppData folder, with two examples.
+2. Add one entry per game:
+   ```json
+   {
+     "apps": [
+       { "name": "Cyberpunk 2077", "cmd": "\"C:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe\"" },
+       { "name": "Elden Ring", "cmd": "steam://rungameid/1245620", "waitFor": "eldenring.exe" },
+       { "name": "Steam Big Picture", "cmd": "steam://open/bigpicture", "detached": true },
+       { "name": "Retro", "cmd": "C:\\Emu\\retroarch.exe", "workingDir": "C:\\Emu", "image": "C:\\Emu\\cover.png" }
+     ]
+   }
+   ```
+   - `cmd`: a program, a shortcut (`.lnk`), a script, or a URL such as
+     `steam://rungameid/<id>`.
+   - `waitFor`: the game's process name. Needed for Steam/Epic links and
+     launchers, so the stream ends when the game, not the launcher, closes.
+   - `detached: true`: never end the stream when the app closes (stores,
+     launchers, Big Picture).
+   - `image`: optional cover (`.png`, `.jpg`, `.ico` or `.exe`). Without it, the
+     program's own icon is used.
+3. Save, then run `tailremote apps list` to check it. Viewers see the new list
+   the next time it opens.
+
+Desktop is always the first tile and streams the desktop as before; you close
+whatever you open yourself. Any other tile starts that app as you (the signed-in
+Windows user) and streams it; when it closes, the stream ends and the viewer
+returns to the list. The **Apps** button in the toolbar (or Back → Apps on the
+TV) goes back to the list while the app keeps running; its tile shows
+**Running** and picking it resumes. **Quit <app>** under the list closes it
+(windows are asked to close first, so games can save). With no apps set up,
+the viewer goes straight to the desktop, as before.
+
+## 4. Choose how viewers connect
 
 **At home (LAN / VPN mode).** In the TailRemote panel on the PC, switch to
 LAN / VPN mode. It shows an address like `http://192.168.1.20:7444/t/CODE`
@@ -70,7 +108,7 @@ If the page loads but video stays on "Connecting", allow UDP between the
 devices: the video uses peer-to-peer UDP, and restrictive Tailscale ACLs or
 firewalls can block it.
 
-## 4. Connect from each kind of viewer
+## 5. Connect from each kind of viewer
 
 | Viewer | How |
 | :--- | :--- |
@@ -85,6 +123,11 @@ Then in the viewer:
   or pin a rate such as **60 fps**. 90, 120, 144, 165 and 240 fps appear when
   both the PC display and the viewer screen run that fast. On 60 Hz screens
   the stream simply runs at 60 fps.
+- **Bitrate** (stream panel): Auto lets the stream use up to 50 Mbps as the
+  network allows. Drag the slider (or use the remote's left/right) to set a
+  ceiling from 2 to 150 Mbps: higher is sharper, lower keeps latency down on
+  Wi-Fi. It applies to the running stream without reconnecting. The stream
+  still drops below it if the network is congested.
 - Leave the codec on **Automatic**. It picks AV1, then HEVC (H.265), then
   H.264, using the first one that both the PC encodes and the viewer decodes
   in hardware. To force one, pick it under **Advanced > Codec**.
@@ -106,7 +149,7 @@ TV whose chip decodes AV1 (Google TV Streamer does; check older TVs' specs). HDR
 are SDR; when HDR is on, HEVC Main10 is used instead. If a stream never shows
 a picture, the viewer steps down one codec by itself and shows a notice.
 
-## 5. Test checklist
+## 6. Test checklist
 
 - [ ] **Video:** picture appears within a few seconds. The HUD (stream panel)
       shows the expected resolution and fps.
@@ -118,6 +161,13 @@ a picture, the viewer steps down one codec by itself and shows a notice.
       bitrate.
 - [ ] **HDR:** with Windows HDR on and HDR set to On, the HUD shows HEVC and
       bright highlights look brighter than in SDR.
+- [ ] **App list:** with `apps.json` set up, the viewer opens on the list with
+      Desktop first. Start a game: it launches on the PC and streams. Quit the
+      game in-game: the viewer returns to the list within a few seconds.
+- [ ] **Launcher games:** a `steam://` entry with `waitFor` streams until the
+      game (not Steam) closes. **Quit** on the list closes the game.
+- [ ] **Bitrate:** set 10 Mbps, then 80 Mbps, while streaming. The HUD's
+      bitrate follows within a few seconds without a reconnect.
 - [ ] **Keyboard and mouse:** type in Notepad and click around.
 - [ ] **Game mouse:** in a first-person game, press **Ctrl+Alt+Shift+M**. The
       mouse should turn the camera smoothly without hitting a screen edge.
@@ -131,12 +181,15 @@ a picture, the viewer steps down one codec by itself and shows a notice.
       controller (Chromium browsers and the TV app).
 - [ ] **Unplug:** disconnecting the controller removes the Xbox pad on the PC
       within a moment. Closing the viewer removes all of them.
-- [ ] **Google TV:** the app connects, the remote's Back button (twice)
-      returns to the address screen, and a paired controller plays.
+- [ ] **Google TV:** the PC shows up under "PCs on this network"; pick it with
+      the D-pad and OK. The app list, the Back menu (Resume, Apps, Stream
+      settings, Disconnect, Change PC) and the stream settings all work with
+      the remote alone. Select + Start on a controller opens the menu, and a
+      paired controller plays.
 - [ ] **USB passthrough (optional):** a wheel or stick attached with
       `attach-host.ps1` shows up in Device Manager and in the game.
 
-## 6. If something goes wrong
+## 7. If something goes wrong
 
 - Controller not detected in the browser: press a button after the page has
   focus (browsers only reveal controllers after input), and check that the
@@ -145,4 +198,9 @@ a picture, the viewer steps down one codec by itself and shows a notice.
   app already uses all its slots; reboot after installing ViGEmBus if needed.
 - Stutter over Tailscale: check that Tailscale shows a **direct** connection
   (`tailscale status`), not a DERP relay; relays add latency.
+- An app does not start: run `tailremote apps list` for errors in `apps.json`.
+  Games that need administrator rights show a UAC prompt on the PC; approve it
+  there (or from the Desktop stream).
+- The stream ends right after a Steam/Epic game starts, or never ends: add
+  `"waitFor": "<game>.exe"` (find the name in Task Manager → Details).
 - Note what you see (and the HUD numbers) and report it in the project thread.

@@ -51,6 +51,25 @@ the host display (or virtual display) and the viewer's screen run that fast.
 The stream panel's **Frame rate** setting picks Auto (the highest common rate)
 or a fixed rate such as 60 fps.
 
+## App list
+
+`tailremote apps` opens `%APPDATA%\TailRemote\apps.json` for the list of
+games the viewer shows after Desktop (name, `cmd`, optional `workingDir`,
+`image`, `waitFor`, `detached`). An app runs as the signed-in user inside a
+job object, so a launcher's child processes are followed too; the stream ends
+and the viewer returns to the list when the last of them (or the `waitFor`
+process) exits. A command that hands off to an already running program within
+5 seconds (a `steam://` link without `waitFor`) is treated as detached. HTTP:
+`GET /api/apps`, `GET /api/apps/{id}/icon`, `POST /api/apps/{id}/launch`,
+`POST /api/apps/quit`; an offer with `app` is refused with `app-not-running`
+once the app is gone.
+
+## Bitrate
+
+The stream panel's Bitrate slider is Auto (bandwidth estimation up to
+50 Mbps) or a ceiling from 2 to 150 Mbps, applied live through
+`/api/sessions/{id}/stream`.
+
 ## Codecs and HDR
 
 With the codec on Automatic the viewer asks for AV1, then HEVC, then H.264:
@@ -63,8 +82,9 @@ and reconnects. The full support table is in
 
 ## Google TV / Android TV
 
-The TailRemote TV app ([android-tv/](../android-tv/README.md)) reads
-controllers natively and passes them to the viewer, so controllers work there
+The TailRemote TV app ([android-tv/](../android-tv/README.md)) finds PCs on
+the network, works entirely with the remote's D-pad (Back opens a menu during
+a stream; Select + Start on a controller does too), and reads controllers natively and passes them to the viewer, so controllers work there
 in LAN mode too. Desktop browsers only expose controllers on HTTPS pages, which
 means Tailscale mode.
 
