@@ -27,6 +27,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.Surface;
+import android.view.SurfaceView;
+import android.widget.FrameLayout;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -46,6 +49,12 @@ public final class MainActivity extends Activity {
     private final TvUpdater updater = new TvUpdater(this);
     private WebView web;
     private HostDiscovery discovery;
+    /** Plays the video itself on TVs; see NativeRtc. */
+    private NativeRtc rtc;
+    private FrameLayout stage;
+    private SurfaceView videoView;
+    private int videoWidth;
+    private int videoHeight;
     private long lastBackAt;
 
     @Override
@@ -55,6 +64,23 @@ public final class MainActivity extends Activity {
         preferHighestRefreshRate();
         gamepads.setContext(this);
         gamepads.setDisplay(getWindowManager().getDefaultDisplay());
+        // Phones keep the web player, which supports pinch to zoom; TVs need the faster native one.
+        rtc = new NativeRtc(this, new NativeRtc.Screen() {
+            @Override
+            public Surface videoSurface() {
+                final SurfaceView view = videoView;
+                return view == null ? null : view.getHolder().getSurface();
+            }
+
+            @Override
+            public void videoSize(int width, int height) {
+                runOnUiThread(() -> {
+                    videoWidth = width;
+                    videoHeight = height;
+                    fitVideo();
+                });
+            }
+        }, gamepads.isTv());
         gamepads.setListener(new GamepadBridge.Listener() {
             @Override
             public void onMenuCombo() {
@@ -290,7 +316,8 @@ public final class MainActivity extends Activity {
     private void showViewer(String url) {
         destroyWeb();
         web = new WebView(this);
-        web.setBackgroundColor(Color.BLACK);
+        final boolean nativeVideo = rtc.available();
+        web.setBackgroundColor(nativeVideo ? Color.TRANSPARENT : Color.BLACK);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -299,6 +326,10 @@ public final class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setSupportZoom(false);
         web.addJavascriptInterface(gamepads, "TailRemoteAndroid");
+        if (nativeVideo) {
+            web.addJavascriptInterface(rtc, "TailRemoteRtc");
+            rtc.attach(web);
+        }
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
@@ -332,7 +363,10 @@ public final class MainActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView view, String pageUrl, android.graphics.Bitmap favicon) {
-                if (view == web) pageLoaded = false;
+                if (view == web) {
+                    pageLoaded = false;
+                    rtc.closeAll();
+                }
             }
 
             @Override
@@ -354,7 +388,24 @@ public final class MainActivity extends Activity {
         });
         mainFrameStatus = 0;
         pageLoaded = false;
-        setContentView(web);
+        if (nativeVideo) {
+            // The video surface sits behind the page; the page is transparent over the picture.
+            stage = new FrameLayout(this);
+            stage.setBackgroundColor(Color.BLACK);
+            videoView = new SurfaceView(this);
+            videoWidth = 0;
+            videoHeight = 0;
+            stage.addView(videoView, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            stage.addView(web, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            stage.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (r - l != or - ol || b - t != ob - ot) v.post(this::fitVideo);
+            });
+            setContentView(stage);
+        } else {
+            setContentView(web);
+        }
         enterImmersive();
         web.requestFocus();
         web.loadUrl(url);
@@ -362,6 +413,22 @@ public final class MainActivity extends Activity {
         started.postDelayed(() -> {
             if (started == web && !pageLoaded) showLoadError(url, getString(R.string.error_timeout));
         }, LOAD_TIMEOUT_MS);
+    }
+
+    /** Sizes the video surface to the stream's shape, centred, like the page's "fit" view. */
+    private void fitVideo() {
+        if (videoView == null || stage == null || videoWidth <= 0 || videoHeight <= 0) return;
+        final int width = stage.getWidth();
+        final int height = stage.getHeight();
+        if (width <= 0 || height <= 0) return;
+        final float scale = Math.min((float) width / videoWidth, (float) height / videoHeight);
+        final int w = Math.round(videoWidth * scale);
+        final int h = Math.round(videoHeight * scale);
+        final android.view.ViewGroup.LayoutParams params = videoView.getLayoutParams();
+        if (params.width == w && params.height == h) return;
+        params.width = w;
+        params.height = h;
+        videoView.setLayoutParams(params);
     }
 
     private static final long LOAD_TIMEOUT_MS = 25000;
@@ -460,10 +527,17 @@ public final class MainActivity extends Activity {
             discovery.stop();
             discovery = null;
         }
+        if (rtc != null) {
+            rtc.attach(null);
+            rtc.closeAll();
+        }
         if (web == null) return;
         web.stopLoading();
+        if (stage != null) stage.removeView(web);
         web.destroy();
         web = null;
+        stage = null;
+        videoView = null;
     }
 
     @SuppressWarnings("deprecation")
@@ -531,6 +605,18 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (rtc != null) rtc.setBackground(false);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (rtc != null) rtc.setBackground(true);
     }
 
     @Override

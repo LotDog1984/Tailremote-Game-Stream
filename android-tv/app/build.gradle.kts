@@ -18,6 +18,9 @@ android {
         targetSdk = 35
         versionCode = tvVersionCode
         versionName = tvVersionName
+
+        // TVs and phones are ARM; leaving x86 out keeps the download small.
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
 
     // Every build must be signed with the same key for in-app updates to install.
@@ -53,4 +56,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // WebRTC for the native video player on TVs (hardware H.264, HEVC and AV1).
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
 }

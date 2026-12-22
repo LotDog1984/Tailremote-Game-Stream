@@ -2265,3 +2265,12 @@ body.tv-mode *::after {
 body.tv-mode #panel {
   background-color: #16181d;
 }
+
+/* The TV app draws the video behind the page. */
+html.native-video,
+body.native-video,
+body.native-video #viewer,
+body.native-video #stage,
+body.native-video #screen {
+  background: transparent !important;
+}

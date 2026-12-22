@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { createAppPicker } from './apps.js';
 import { installTvMode, isTvApp } from './tv.js';
+import { installNativeVideo } from './native-video.js';
 import { setAudioOffer } from './codec.js';
 import { defaultResolution, hostStreamDefaults, normalizeResolution, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
@@ -72,6 +73,8 @@ startViewer();
 function startViewer() {
   initLanguage();
   document.body.classList.add('view-mode');
+  // Before anything touches the video: the TV app plays it itself.
+  installNativeVideo();
   const video = $('screen');
   const touchViewer =
     matchMedia('(pointer: coarse)').matches ||

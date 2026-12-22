@@ -77,3 +77,11 @@ is needed.
 - On a phone, touch works as in the phone browser viewer, with the toolbar
   for the keyboard and stream settings. A paired controller works as on the
   TV.
+
+## How the TV plays video
+
+On a TV the app plays the stream itself: WebRTC (libwebrtc) hands each frame to
+the TV's hardware decoder, which draws straight onto the screen, and the web
+page with the menus stays transparent on top. The stream settings show
+"TV Decoder" when this is in use. Phones and tablets keep the web player, which
+supports pinch to zoom.

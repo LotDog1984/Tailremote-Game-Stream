@@ -223,7 +223,7 @@ export function renderStreamPanel({
     return value;
   }
   const sender = reading('Host Encoder');
-  const receiver = reading('Browser Decoder');
+  const receiver = reading(window.__tailremoteNativeVideo ? 'TV Decoder' : 'Browser Decoder');
   const network = reading('Connection');
   const relayFixRow = el('dd', null, 'relay-fix-row');
   relayFixRow.hidden = true;
