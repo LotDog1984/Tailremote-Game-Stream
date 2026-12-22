@@ -258,6 +258,15 @@
       $('padsStatus').textContent = n
         ? `🎮 ${n} controller${n === 1 ? '' : 's'} connected from your devices right now.`
         : 'No controller connected right now. Connect from a device, then press a button on its controller: it shows up here.';
+      // Where it stops: nothing arriving from the device, or the PC failing to add it.
+      const count = Number(d.padMessages) || 0;
+      const ago = Number(d.padSecondsAgo);
+      let note = 'Nothing has arrived from any device\u2019s controller since this PC app started.';
+      if (count) note = `Last controller data from a device: ${ago < 2 ? 'just now' : ago + ' seconds ago'}.`;
+      if (d.padProblem === 'driver') note += ' This PC could not open the controller driver: restart the PC, then try again.';
+      if (d.padProblem === 'add') note += ' This PC could not add the virtual controller: restart the PC, then try again.';
+      $('padsData').textContent = note;
+      $('padsData').hidden = !ok;
     } catch (e) {
       $('vigemStatus').textContent = e.message;
     }

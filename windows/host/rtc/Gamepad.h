@@ -75,6 +75,14 @@ public:
     // Virtual controllers plugged by every viewer session on this PC.
     static unsigned totalPlugged();
 
+    // What viewers have sent since the host started, for Games & settings.
+    struct Diagnostics {
+        uint64_t messages = 0;        // controller packets received
+        int secondsSinceLast = -1;    // -1: none yet
+        const char* problem = "";     // "", "driver" (can't open ViGEmBus) or "add" (plug failed)
+    };
+    static Diagnostics diagnostics();
+
 private:
     static void onRumble(void* ctx, uint8_t slot, uint8_t largeMotor, uint8_t smallMotor);
     void unplugAllLocked();

@@ -236,6 +236,11 @@ void registerManageRoutes(http::Server& srv, bool isDirect, HostState& state) {
         auto doc = MutJsonDoc::object();
         doc.root().addObj("vigem").set("installed", serviceExists(L"ViGEmBus"));
         doc.root().set("controllers", static_cast<int>(VirtualGamepads::totalPlugged()));
+        const auto pads = VirtualGamepads::diagnostics();
+        doc.root()
+            .set("padMessages", static_cast<int>(std::min<uint64_t>(pads.messages, 1000000000)))
+            .set("padSecondsAgo", pads.secondsSinceLast)
+            .set("padProblem", pads.problem);
         reply(res, doc);
     });
 

@@ -334,12 +334,17 @@ export function initSession({
         offerMaxSize: null,
         gamepads: null,
         gamepadNoticeShown: false,
+        padOnPc: false,
       };
+      const padName = (pad) => String(pad.id || 'Controller').replace(/\s*\(.*$/, '').trim() || 'Controller';
       session.gamepads = startGamepadBridge({
         send: (event) => session.sendInput(event),
+        onPress: (pad) => {
+          // The "found" note can be hidden by the connecting screen, so say it again on a press.
+          getTransfer?.()?.showToast(t(session.padOnPc ? 'gamepad.working' : 'gamepad.waiting', { name: padName(pad) }), 4000);
+        },
         onFound: (pad, supported) => {
-          const name = String(pad.id || 'Controller').replace(/\s*\(.*$/, '').trim() || 'Controller';
-          getTransfer?.()?.showToast(t(supported ? 'gamepad.found' : 'gamepad.unsupported', { name }), supported ? 3000 : 8000);
+          getTransfer?.()?.showToast(t(supported ? 'gamepad.found' : 'gamepad.unsupported', { name: padName(pad) }), supported ? 3000 : 8000);
         },
       });
       current = session;
@@ -365,6 +370,7 @@ export function initSession({
             return;
           }
           if (msg.type === 'gamepad-plug') {
+            session.padOnPc = msg.ok;
             getTransfer?.()?.showToast(t(msg.ok ? 'gamepad.added' : 'gamepad.addFailed', { n: msg.index + 1 }), msg.ok ? 3000 : 8000);
             return;
           }

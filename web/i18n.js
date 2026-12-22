@@ -63,6 +63,8 @@ const EN_DICT = {
   "gamepad.found": "Controller found: {name}",
   "gamepad.unsupported": "This controller can't be used here: {name}. Try its Xbox mode, or another controller.",
   "gamepad.added": "Controller {n} is connected on the PC.",
+  "gamepad.working": "{name}: button received, the PC has this controller.",
+  "gamepad.waiting": "{name}: button pressed, but the PC has not added the controller.",
   "gamepad.addFailed": "The PC couldn't add controller {n}. Restart the PC and try again.",
   "pointerLock.on": "Mouse captured for games. Press Ctrl+Alt+Shift+M or Esc to release.",
   "drop.downloads.title": "Downloads",

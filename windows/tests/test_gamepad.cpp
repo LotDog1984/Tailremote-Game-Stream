@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace tv;
@@ -158,6 +159,9 @@ void testMissingDriver() {
     CHECK(sent.frames.size() == 1);
     CHECK(sent.frames[0] == (std::vector<uint8_t>{kGamepadStatusOpcode, 0}));
     CHECK(backend->plugs.empty() && backend->reports.empty());
+    const auto diag = VirtualGamepads::diagnostics();
+    CHECK(diag.messages >= 2 && diag.secondsSinceLast >= 0);
+    CHECK(std::string(diag.problem) == "driver");
 }
 
 void testPlugFailureBacksOff() {

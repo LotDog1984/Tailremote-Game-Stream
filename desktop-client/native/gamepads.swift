@@ -8,6 +8,7 @@
 // second otherwise): an array of pads in the W3C "standard" layout:
 //   [{"index":0,"id":"Pro Controller","buttons":[17 values],"axes":[lx,ly,rx,ry]}]
 // Buttons are matched by position (bottom face button = A), down = +Y.
+import AppKit
 import Foundation
 import GameController
 
@@ -95,4 +96,7 @@ RunLoop.main.add(timer, forMode: .common)
 FileHandle.standardInput.readabilityHandler = { handle in
     if handle.availableData.isEmpty { exit(0) }
 }
-RunLoop.main.run()
+// Run as a windowless app: GameController delivers input through the app's event loop.
+let application = NSApplication.shared
+application.setActivationPolicy(.prohibited)
+application.run()

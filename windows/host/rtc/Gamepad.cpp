@@ -1,5 +1,6 @@
 #include "Gamepad.h"
 #include <atomic>
+#include <chrono>
 
 namespace tv {
 namespace {
@@ -50,6 +51,27 @@ void VirtualGamepads::onRumble(void* ctx, uint8_t slot, uint8_t largeMotor, uint
 
 namespace {
 std::atomic<unsigned> g_totalPlugged{0};
+std::atomic<uint64_t> g_messages{0};
+std::atomic<uint64_t> g_lastMessageMs{0};
+std::atomic<int> g_problem{0};  // 0 none, 1 driver, 2 add
+
+uint64_t steadyMs() {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     std::chrono::steady_clock::now().time_since_epoch())
+                                     .count());
+}
+}
+
+VirtualGamepads::Diagnostics VirtualGamepads::diagnostics() {
+    Diagnostics d;
+    d.messages = g_messages.load(std::memory_order_relaxed);
+    if (d.messages) {
+        const uint64_t ago = steadyMs() - g_lastMessageMs.load(std::memory_order_relaxed);
+        d.secondsSinceLast = static_cast<int>(ago / 1000);
+    }
+    const int problem = g_problem.load(std::memory_order_relaxed);
+    d.problem = problem == 1 ? "driver" : problem == 2 ? "add" : "";
+    return d;
 }
 
 unsigned VirtualGamepads::totalPlugged() {
@@ -59,11 +81,14 @@ unsigned VirtualGamepads::totalPlugged() {
 void VirtualGamepads::receive(const uint8_t* data, size_t len) {
     GamepadPacket packet;
     if (!parseGamepadPacket(data, len, packet)) return;
+    g_messages.fetch_add(1, std::memory_order_relaxed);
+    g_lastMessageMs.store(steadyMs(), std::memory_order_relaxed);
     std::lock_guard lock(mutex_);
     if (closed_ || !backend_) return;
     if (!statusSent_) {
         statusSent_ = true;
         available_ = backend_->available();
+        g_problem.store(available_ ? 0 : 1, std::memory_order_relaxed);
         if (notify_) {
             const uint8_t frame[2] = {kGamepadStatusOpcode, available_ ? uint8_t{1} : uint8_t{0}};
             notify_(ctx_, frame, sizeof(frame));
@@ -86,6 +111,7 @@ void VirtualGamepads::receive(const uint8_t* data, size_t len) {
         const uint64_t now = GetTickCount64();
         if (now < pad.plugRetryAtMs) return;
         const bool ok = backend_->plug(packet.index);
+        g_problem.store(ok ? 0 : 2, std::memory_order_relaxed);
         // Tell the viewer whether the virtual controller was added, once per attempt
         // series, so it can show "controller connected" or what went wrong.
         if (notify_ && (ok || !pad.failReported)) {

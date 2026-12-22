@@ -133,11 +133,13 @@ export function defaultGetGamepads() {
 export function createGamepadBridge({
   send,
   onFound = null, // (pad, supported) once per pad, for an on-screen note
+  onPress = null, // (pad) on its first button press, when the picture is up
   getGamepads = defaultGetGamepads,
   now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
 } = {}) {
   const slots = new Map(); // browser pad index -> { slot, seq, last, sentAt, pad }
   const announced = new Set(); // pad ids already reported through onFound
+  const pressedSeen = new Set(); // pad indexes already reported through onPress
   const announce = (pad, supported) => {
     const key = `${pad.index}:${pad.id || ''}`;
     if (!onFound || announced.has(key)) return;
@@ -173,6 +175,12 @@ export function createGamepadBridge({
       }
       announce(pad, true);
       seen.add(pad.index);
+      if (onPress && !pressedSeen.has(pad.index) && pad.buttons?.some((b) => b?.pressed)) {
+        pressedSeen.add(pad.index);
+        try {
+          onPress(pad);
+        } catch {}
+      }
       let entry = slots.get(pad.index);
       if (!entry) {
         const slot = freeSlot();
