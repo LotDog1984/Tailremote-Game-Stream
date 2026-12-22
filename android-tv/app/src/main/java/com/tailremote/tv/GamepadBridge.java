@@ -57,6 +57,19 @@ final class GamepadBridge {
         tv = ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
     }
 
+    private volatile android.view.Display display;
+
+    void setDisplay(android.view.Display d) {
+        display = d;
+    }
+
+    /** The screen's current refresh rate; more reliable than timing frames in the WebView. */
+    @JavascriptInterface
+    public double displayHz() {
+        final android.view.Display d = display;
+        return d == null ? 0 : d.getRefreshRate();
+    }
+
     /** True on a TV; the page then uses the D-pad friendly TV layout. */
     @JavascriptInterface
     public boolean isTv() {

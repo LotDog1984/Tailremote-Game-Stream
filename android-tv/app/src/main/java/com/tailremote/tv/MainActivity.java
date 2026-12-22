@@ -52,7 +52,9 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        preferHighestRefreshRate();
         gamepads.setContext(this);
+        gamepads.setDisplay(getWindowManager().getDefaultDisplay());
         gamepads.setListener(new GamepadBridge.Listener() {
             @Override
             public void onMenuCombo() {
@@ -259,6 +261,29 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         if (firstRecent != null) firstRecent.requestFocus();
         else input.requestFocus();
+    }
+
+    /**
+     * TVs and phones often run the interface at 60 Hz even when the panel can do
+     * 120 or more. Ask for the fastest mode at the current resolution, so a high
+     * frame rate stream can be chosen and shown.
+     */
+    @SuppressWarnings("deprecation")
+    private void preferHighestRefreshRate() {
+        final android.view.Display display = getWindowManager().getDefaultDisplay();
+        final android.view.Display.Mode current = display.getMode();
+        android.view.Display.Mode best = current;
+        for (android.view.Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                    && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                    && mode.getRefreshRate() > best.getRefreshRate()) {
+                best = mode;
+            }
+        }
+        if (best.getModeId() == current.getModeId()) return;
+        final WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(params);
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})

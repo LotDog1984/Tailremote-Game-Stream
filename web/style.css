@@ -2253,3 +2253,15 @@ body.tv-mode #panel button,
 body.tv-mode #panel select {
   min-height: 40px;
 }
+
+/* TVs have weak graphics chips: no live blur over the video. */
+body.tv-mode *,
+body.tv-mode *::before,
+body.tv-mode *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.tv-mode #panel {
+  background-color: #16181d;
+}

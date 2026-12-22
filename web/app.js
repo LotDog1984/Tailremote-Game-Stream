@@ -20,6 +20,9 @@ function refreshTier(hz) {
 }
 
 function measureViewerHz() {
+  // The Android app knows the screen's real rate.
+  const appHz = Number(window.TailRemoteAndroid?.displayHz?.());
+  if (appHz >= 30) return Promise.resolve(refreshTier(appHz));
   return new Promise((resolve) => {
     let done = false;
     const finish = (hz) => {
