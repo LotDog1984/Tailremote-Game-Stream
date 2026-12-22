@@ -6,6 +6,7 @@ import { t } from './i18n.js';
 import { inputSender } from './input.js';
 import { decodeHostMessage } from './input-sender.js';
 import { startGamepadBridge } from './gamepad.js';
+import { easierRates } from './native-video.js';
 import {
   $,
   resetRemoteCursor,
@@ -339,6 +340,21 @@ export function initSession({
       };
       const padName = (pad) => String(pad.id || 'Controller').replace(/\s*\(.*$/, '').trim() || 'Controller';
       pc.setFrameRate?.(prefs.fps, prefs.fpsCap === prefs.fps);
+      const rates = { fps: prefs.fps, mbps: prefs.dataSaver ? 3 : Number.isFinite(prefs.bitrate) ? prefs.bitrate : 50 };
+      pc.addEventListener('behind', async ({ inARow, screenHz }) => {
+        // Once may be a hiccup. Again within seconds means the TV can't decode this much, so
+        // send less, for this session only.
+        if (inARow < 2 || !session.id || session !== current) return;
+        const next = easierRates(rates, screenHz);
+        // The frame rate goes last, after it kept happening for several seconds.
+        if (!next || (next.fps !== rates.fps && inARow < 4)) return;
+        const request = next.fps !== rates.fps ? { fps: next.fps } : { updateBitrate: true, maxBitrateMbps: next.mbps };
+        try {
+          await api('/api/sessions/' + encodeURIComponent(session.id) + '/stream', 'POST', request);
+          Object.assign(rates, next);
+          getTransfer?.()?.showToast(t(request.fps ? 'video.slowedFps' : 'video.slowedBitrate', rates), 8000);
+        } catch {}
+      });
       session.gamepads = startGamepadBridge({
         direct: pc.startPads?.() === true,
         send: (event) => session.sendInput(event),

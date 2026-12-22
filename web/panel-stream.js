@@ -88,6 +88,21 @@ function bitrateField(parent, prefs, onChange) {
   };
 }
 
+// Frame timestamps are 90 kHz in 32 bits, so the PC's capture clock starts over here.
+const MEDIA_CLOCK_WRAP_MS = 2 ** 32 / 90;
+
+// Whole delay from the PC's screen to the TV's: when a frame was shown, against when
+// it was captured, on the PC's clock. `clock` is a reading of that clock and when it
+// was taken here.
+export function totalDelayMs(device, clock) {
+  if (!clock || !Number.isFinite(device?.shownAt) || !Number.isFinite(device?.shownCaptureMs)) return NaN;
+  const shownOnPc = clock.media + (device.shownAt - clock.at);
+  let delay = (shownOnPc - device.shownCaptureMs) % MEDIA_CLOCK_WRAP_MS;
+  if (delay < -MEDIA_CLOCK_WRAP_MS / 2) delay += MEDIA_CLOCK_WRAP_MS;
+  else if (delay > MEDIA_CLOCK_WRAP_MS / 2) delay -= MEDIA_CLOCK_WRAP_MS;
+  return delay;
+}
+
 function selectField(parent, label, choices, selected, onChange) {
   const row = el('label', null, 'field');
   const select = el('select');
@@ -231,6 +246,7 @@ export function renderStreamPanel({
   const sender = reading('Host Encoder');
   const receiver = reading(window.__tailremoteNativeVideo ? 'TV Decoder' : 'Browser Decoder');
   const device = window.__tailremoteNativeVideo ? reading('TV Delay') : null;
+  const usb = device ? reading('TV Controller') : null;
   const network = reading('Connection');
   const relayFixRow = el('dd', null, 'relay-fix-row');
   relayFixRow.hidden = true;
@@ -242,6 +258,7 @@ export function renderStreamPanel({
   let lastNetworkPath = '';
   let lastRttText = '';
   let lastMbpsText = '';
+  let pcClock = null;
 
   relayFixBtn.onclick = async () => {
     const path = formatNetworkPath(lastNetworkPath) || 'DERP';
@@ -335,7 +352,13 @@ export function renderStreamPanel({
     if (samplingSender || !session?.id || !isVisible(session)) return;
     samplingSender = true;
     try {
+      const asked = Date.now();
       const record = await api('/api/sessions/' + encodeURIComponent(session.id) + '/stats');
+      const took = Date.now() - asked;
+      // The quickest answer gives the best reading; replace it once it is a minute old.
+      if (Number.isFinite(record.mediaClockMs) && (!pcClock || took <= pcClock.took || asked - pcClock.at > 60000)) {
+        pcClock = { media: record.mediaClockMs, at: asked + took / 2, took };
+      }
       if (!isVisible(session)) return;
       sender.textContent =
         mediaReadout(
@@ -386,11 +409,15 @@ export function renderStreamPanel({
       const waited = (inbound.jitterBufferDelay - (previousReceiver?.jitterBufferDelay ?? 0)) * 1000;
       const ms = (value, label) => Number.isFinite(value) && `${label} ${value.toFixed(value < 10 ? 1 : 0)} ms`;
       device.textContent = join(
+        ms(totalDelayMs(own, pcClock), 'PC to TV'),
         frames > 0 && ms(waited / frames, 'buffer'),
         ms(own?.toScreenMs, 'decode to screen'),
         ms(own?.controllerMs, 'controller'),
-        own?.screenHz && `TV at ${own.screenHz} Hz`,
+        own?.catchUps > 0 && `caught up ${own.catchUps}×`,
+        own?.screenHz && `TV at ${own.screenHz} Hz (offers ${own.modes || 'unknown'})`,
+        own?.app && `app ${own.app}`,
       );
+      if (own?.usb) usb.textContent = own.usb;
     }
     lastRttText = Number.isFinite(pair?.currentRoundTripTime)
       ? `${Math.round(pair.currentRoundTripTime * 1000)} ms RTT`
@@ -402,7 +429,7 @@ export function renderStreamPanel({
   const resetSessionStats = (session) => {
     if (session === previousSession) return;
     previousSession = session;
-    previousReceiver = previousSender = null;
+    previousReceiver = previousSender = pcClock = null;
     lastNetworkPath = lastRttText = lastMbpsText = '';
   };
   const onStatsTick = (session, report, error) => {
@@ -417,6 +444,7 @@ export function renderStreamPanel({
     stopStats = null;
     if (!details.open) return;
     const session = getCurrent();
+    session?.pc?.retryUsb?.();
     if (session?.id && isVisible(session)) {
       resetSessionStats(session);
       const cached = getLatestRtcStats?.(session);

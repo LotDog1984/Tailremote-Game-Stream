@@ -90,12 +90,41 @@ public final class MainActivity extends Activity {
             @Override
             @SuppressWarnings("deprecation")
             public float refreshRate() {
-                return getWindowManager().getDefaultDisplay().getRefreshRate();
+                final android.view.Display display = getWindowManager().getDefaultDisplay();
+                // The first can be a lower rate Android sets aside for this app.
+                return Math.max(display.getRefreshRate(), display.getMode().getRefreshRate());
             }
 
             @Override
             public void frameRate(int fps, boolean exact) {
                 runOnUiThread(() -> applyDisplayMode(fps, exact));
+            }
+
+            @Override
+            public String appVersion() {
+                return updater.installedVersion();
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
+            public String displayModes() {
+                final java.util.TreeMap<String, java.util.TreeSet<Integer>> modes = new java.util.TreeMap<>();
+                for (android.view.Display.Mode mode : getWindowManager().getDefaultDisplay().getSupportedModes()) {
+                    modes.computeIfAbsent(mode.getPhysicalWidth() + "×" + mode.getPhysicalHeight(),
+                            size -> new java.util.TreeSet<>()).add(Math.round(mode.getRefreshRate()));
+                }
+                return modes.toString().replaceAll("[{}\\[\\]]", "").replace("=", " @ ")
+                        + (askedMode == null ? "" : "; asked for " + askedMode);
+            }
+
+            @Override
+            public String usbStatus() {
+                return usbPads == null ? "" : usbPads.status();
+            }
+
+            @Override
+            public void retryUsb() {
+                runOnUiThread(() -> usbPads.retry());
             }
         }, gamepads.isTv());
         gamepads.setLink(rtc.pads());
@@ -125,7 +154,6 @@ public final class MainActivity extends Activity {
         final String url = prefs().getString(KEY_URL, "");
         if (url.isEmpty()) showSetup(null);
         else showViewer(url);
-        updater.checkAsync();
     }
 
     @Override
@@ -338,6 +366,8 @@ public final class MainActivity extends Activity {
     }
 
     private android.view.Display.Mode homeMode;
+    private volatile String askedMode;
+    private int modeRequest;
 
     private static boolean sameSize(android.view.Display.Mode a, android.view.Display.Mode b) {
         return a.getPhysicalWidth() == b.getPhysicalWidth() && a.getPhysicalHeight() == b.getPhysicalHeight();
@@ -375,10 +405,24 @@ public final class MainActivity extends Activity {
         gamepads.setDisplayHz(fastest.getRefreshRate());
         android.view.Display.Mode chosen = even != null ? even : fastest;
         if (exact && fps > fastest.getRefreshRate() + 1 && smaller != null) chosen = smaller;
+        askedMode = chosen.getPhysicalWidth() + "×" + chosen.getPhysicalHeight() + " @ " + Math.round(chosen.getRefreshRate());
         final WindowManager.LayoutParams params = getWindow().getAttributes();
-        if (params.preferredDisplayModeId == chosen.getModeId()) return;
-        params.preferredDisplayModeId = chosen.getModeId();
-        getWindow().setAttributes(params);
+        if (params.preferredDisplayModeId != chosen.getModeId() || params.preferredRefreshRate != 0) {
+            params.preferredDisplayModeId = chosen.getModeId();
+            params.preferredRefreshRate = 0;
+            getWindow().setAttributes(params);
+        }
+        final int request = ++modeRequest;
+        if (fps <= 60) return;
+        // Some TVs pass over the exact mode but follow a plain wish for a refresh rate.
+        getWindow().getDecorView().postDelayed(() -> {
+            if (request != modeRequest || display.getMode().getRefreshRate() + 1 >= fps) return;
+            askedMode += ", then any @ " + fps;
+            final WindowManager.LayoutParams wish = getWindow().getAttributes();
+            wish.preferredDisplayModeId = 0;
+            wish.preferredRefreshRate = fps;
+            getWindow().setAttributes(wish);
+        }, 4000);
     }
 
     private final android.hardware.input.InputManager.InputDeviceListener deviceListener =
@@ -744,6 +788,8 @@ public final class MainActivity extends Activity {
         super.onStart();
         holdWifi(true);
         if (web != null) usbPads.start();
+        // Here rather than at launch: on TVs the app stays open in the background for days.
+        updater.checkAsync();
         if (rtc != null) rtc.setBackground(false);
     }
 

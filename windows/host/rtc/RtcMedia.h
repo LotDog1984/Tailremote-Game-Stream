@@ -28,6 +28,7 @@ struct StreamStats {
     int width = 0, height = 0;
     bool hdr = false;
     double seconds = 0;
+    std::atomic<int64_t> mediaClockStartUs{0}; // steady clock at RTP time 0, for viewers measuring delay
 };
 
 class VideoPipeline {

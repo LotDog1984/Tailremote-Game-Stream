@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.SystemClock;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
@@ -42,6 +44,7 @@ final class TvUpdater {
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean busy;
+    private long askedMs;
 
     TvUpdater(Activity activity) {
         this.activity = activity;
@@ -49,7 +52,8 @@ final class TvUpdater {
 
     /** Looks for an update in the background; asks the user only if one exists. */
     void checkAsync() {
-        if (busy) return;
+        // After "Later", leave the person alone for a while.
+        if (busy || (askedMs != 0 && SystemClock.elapsedRealtime() - askedMs < 6 * 3600_000L)) return;
         busy = true;
         new Thread(() -> {
             try {
@@ -76,11 +80,20 @@ final class TvUpdater {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode;
     }
 
+    String installedVersion() {
+        try {
+            return activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
+    }
+
     private void ask(String version, String url, String sha) {
         if (activity.isFinishing()) {
             busy = false;
             return;
         }
+        askedMs = SystemClock.elapsedRealtime();
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.update_title)
                 .setMessage(activity.getString(R.string.update_message, version))

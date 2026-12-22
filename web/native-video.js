@@ -22,6 +22,18 @@ function fromBase64(text) {
   return bytes.buffer;
 }
 
+// What to try next when a TV can't decode the stream in time. Fewer bits first, since
+// the frame rate is what people notice; frames only once that did not help, and then to
+// what the screen shows, or one step down. Null when there is nothing easier left.
+export function easierRates({ fps, mbps }, screenHz) {
+  if (mbps > 40) return { fps, mbps: 40 };
+  if (mbps > 25) return { fps, mbps: 25 };
+  const lower = [60, 90, 120, 144, 165, 240].filter((rate) => rate < fps);
+  const shown = lower.filter((rate) => rate <= screenHz + 1);
+  const next = (screenHz + 1 < fps && shown.at(-1)) || lower.at(-1);
+  return next ? { fps: next, mbps } : null;
+}
+
 // An EventTarget whose on<name> properties also fire, like the browser's objects.
 class Emitter extends EventTarget {
   emit(type, fields = {}) {
@@ -224,6 +236,11 @@ export function installNativeVideo(win = typeof window !== 'undefined' ? window 
       bridge.setFrameRate?.(fps, exact);
     }
 
+    // Asks again for a USB controller the person refused earlier.
+    retryUsb() {
+      bridge.retryUsb?.();
+    }
+
     getReceivers() {
       return [];
     }
@@ -277,6 +294,9 @@ export function installNativeVideo(win = typeof window !== 'undefined' ? window 
           break;
         case 'first-frame':
           video.firstFrame();
+          break;
+        case 'behind':
+          this.emit('behind', { inARow: message.inARow, screenHz: message.screenHz });
           break;
       }
     }

@@ -2,6 +2,7 @@ package com.tailremote.tv;
 
 import android.media.MediaCodec;
 import android.media.MediaFormat;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Log;
@@ -15,9 +16,9 @@ import org.webrtc.VideoFrame;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingDeque;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Decodes the stream with the TV's hardware decoder straight onto the screen's
@@ -42,20 +43,64 @@ final class SurfaceDecoder implements VideoDecoder {
 
         void frameShown();
 
-        /** A frame reached the screen this long after it was handed to the decoder. */
-        void frameDelay(double milliseconds);
+        /** A frame captured at this time (the stream's clock) reached the screen this long after it arrived. */
+        void frameDelay(long captureMs, long shownNs, double milliseconds);
+
+        /** The stream's frame rate, or 0 while unknown. */
+        int streamFps();
+
+        /** The screen's refresh rate now. */
+        float screenHz();
+
+        /** Old frames were skipped to get back in step, this many times in a row within seconds. */
+        void caughtUp(int inARow);
     }
+
+    /** An encoded frame waiting for the decoder to take it. */
+    private static final class Waiting {
+        final byte[] data;
+        final long ptsUs;
+        final boolean keyFrame;
+
+        Waiting(byte[] data, long ptsUs, boolean keyFrame) {
+            this.data = data;
+            this.ptsUs = ptsUs;
+            this.keyFrame = keyFrame;
+        }
+    }
+
+    /** No picture for this long although frames are waiting: the decoder is stuck. */
+    private static final long STUCK_NS = 1_500_000_000L;
+    /** How long frames must be late without a break before the backlog is dropped. */
+    private static final long LATE_WINDOW_NS = 250_000_000L;
+    private static final double SMALLEST_LIMIT_MS = 50;
 
     private final String codecName;
     private final String mime;
     private final Output output;
-    private final LinkedBlockingDeque<Integer> freeInputs = new LinkedBlockingDeque<>();
-    private final ConcurrentHashMap<Long, Long> pending = new ConcurrentHashMap<>();
-    /** When each frame arrived, until it is on screen. */
-    private final ConcurrentHashMap<Long, Long> arrivals = new ConcurrentHashMap<>();
 
+    /** Guards everything down to the blank line. */
+    private final Object lock = new Object();
+    private final ArrayDeque<Integer> freeInputs = new ArrayDeque<>();
+    private final ArrayDeque<Waiting> backlog = new ArrayDeque<>();
+    /** When each frame arrived, until it is decoded. */
+    private final HashMap<Long, Long> decoding = new HashMap<>();
+    private boolean needKeyFrame;
+    private long lastProgressNs;
+
+    // Catching up; used on the decoder's thread only.
+    private long lateSinceNs;
+    private double limitMs;
+    private long nextCatchUpNs;
+    private long lastCatchUpNs;
+    private int recentCatchUps;
+    /** The shortest delay since the last catch-up. */
+    private double bestDelayMs;
+
+    private final ConcurrentHashMap<Long, Long> arrivals = new ConcurrentHashMap<>();
     private volatile Callback callback;
     private volatile MediaCodec codec;
+    private volatile FramePacer pacer;
     private HandlerThread thread;
     private Surface boundSurface;
     private int boundGeneration;
@@ -79,6 +124,13 @@ final class SurfaceDecoder implements VideoDecoder {
         return VideoCodecStatus.OK;
     }
 
+    /**
+     * Never waits for the decoder. WebRTC keeps frames that arrive during a slow call and
+     * plays every one of them later, so a single hiccup would delay the picture for good.
+     *
+     * NO_OUTPUT makes WebRTC skip to a new key frame and ask the PC for it. ERROR does too,
+     * but also restarts the decoder, which takes long enough to cause the next hiccup.
+     */
     @Override
     public VideoCodecStatus decode(EncodedImage image, DecodeInfo info) {
         final int generation = output.surfaceGeneration();
@@ -87,15 +139,10 @@ final class SurfaceDecoder implements VideoDecoder {
             stop();
             return VideoCodecStatus.NO_OUTPUT;
         }
-        if (codec != null && (broken || surface != boundSurface || generation != boundGeneration)) {
-            stop();
-            // Makes WebRTC ask the PC for a new key frame.
-            return VideoCodecStatus.ERROR;
-        }
+        if (codec != null && (broken || surface != boundSurface || generation != boundGeneration)) stop();
         final boolean keyFrame = image.frameType == EncodedImage.FrameType.VideoFrameKey;
         if (codec == null) {
-            // An error makes WebRTC ask the PC for a key frame (it limits how often).
-            if (!keyFrame) return VideoCodecStatus.ERROR;
+            if (!keyFrame) return VideoCodecStatus.NO_OUTPUT;
             if (image.encodedWidth > 0 && image.encodedHeight > 0) {
                 width = image.encodedWidth;
                 height = image.encodedHeight;
@@ -103,42 +150,95 @@ final class SurfaceDecoder implements VideoDecoder {
             if (!start(surface)) return VideoCodecStatus.ERROR;
             boundGeneration = generation;
         }
-        try {
-            final Integer index = freeInputs.poll(100, TimeUnit.MILLISECONDS);
-            if (index == null) {
-                Log.w(TAG, "decoder is not taking input");
-                stop();
-                return VideoCodecStatus.ERROR;
-            }
-            final ByteBuffer input = codec.getInputBuffer(index);
-            final ByteBuffer data = image.buffer.duplicate();
-            final int size = data.remaining();
-            if (input == null || input.capacity() < size) {
-                stop();
-                return VideoCodecStatus.ERROR;
-            }
-            input.clear();
-            input.put(data);
-            final long ptsUs = image.captureTimeNs / 1000;
-            if (pending.size() > 64) pending.clear();
-            pending.put(ptsUs, image.captureTimeNs);
-            if (arrivals.size() > 256) arrivals.clear();
-            arrivals.put(ptsUs, System.nanoTime());
-            codec.queueInputBuffer(index, 0, size, ptsUs, keyFrame ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
-            return VideoCodecStatus.OK;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return VideoCodecStatus.ERROR;
-        } catch (IllegalStateException | MediaCodec.CryptoException e) {
-            Log.w(TAG, "decode failed", e);
+        final ByteBuffer source = image.buffer.duplicate();
+        final byte[] data = new byte[source.remaining()];
+        source.get(data);
+        final long ptsUs = image.captureTimeNs / 1000;
+        final long now = System.nanoTime();
+        boolean stuck;
+        synchronized (lock) {
+            if (needKeyFrame && !keyFrame) return VideoCodecStatus.NO_OUTPUT;
+            needKeyFrame = false;
+            if (decoding.isEmpty()) lastProgressNs = now;
+            stuck = now - lastProgressNs > STUCK_NS;
+            decoding.put(ptsUs, now);
+            backlog.add(new Waiting(data, ptsUs, keyFrame));
+        }
+        if (arrivals.size() > 256) arrivals.clear();
+        arrivals.put(ptsUs, now);
+        if (!stuck) stuck = !feed(codec);
+        if (stuck) {
+            Log.w(TAG, "decoder is stuck");
             stop();
             return VideoCodecStatus.ERROR;
         }
+        return VideoCodecStatus.OK;
+    }
+
+    /** Hands waiting frames to the decoder as far as it takes them. */
+    private boolean feed(MediaCodec mc) {
+        synchronized (lock) {
+            if (mc == null || mc != codec) return true;
+            try {
+                while (!backlog.isEmpty() && !freeInputs.isEmpty()) {
+                    final Waiting next = backlog.poll();
+                    final int index = freeInputs.poll();
+                    final ByteBuffer input = mc.getInputBuffer(index);
+                    if (input == null || input.capacity() < next.data.length) return false;
+                    input.clear();
+                    input.put(next.data);
+                    mc.queueInputBuffer(index, 0, next.data.length, next.ptsUs,
+                            next.keyFrame ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+                }
+                return true;
+            } catch (IllegalStateException e) {
+                Log.w(TAG, "decode failed", e);
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Called with each frame's time from arrival to decoded. A decoder that only just keeps
+     * up with the stream never works off a backlog by itself: if every frame has been late
+     * for a while, drop what waits and continue from a new key frame.
+     */
+    private void watchDelay(long now, double delayMs) {
+        final int fps = output.streamFps();
+        final double usual = Math.max(SMALLEST_LIMIT_MS, fps > 0 ? 4500.0 / fps : 0);
+        final double limit = Math.max(usual, limitMs);
+        bestDelayMs = Math.min(bestDelayMs, delayMs);
+        if (delayMs <= limit) {
+            lateSinceNs = 0;
+            return;
+        }
+        if (lateSinceNs == 0) lateSinceNs = now;
+        if (now - lateSinceNs < LATE_WINDOW_NS || now < nextCatchUpNs) return;
+        lateSinceNs = 0;
+        if (lastCatchUpNs != 0 && bestDelayMs > limit) {
+            // Not even starting over helped, so this delay is the decoder's own.
+            limitMs = bestDelayMs * 1.5;
+            return;
+        }
+        synchronized (lock) {
+            for (Waiting w : backlog) decoding.remove(w.ptsUs);
+            backlog.clear();
+            needKeyFrame = true;
+        }
+        bestDelayMs = Double.MAX_VALUE;
+        recentCatchUps = lastCatchUpNs != 0 && now - lastCatchUpNs < 20_000_000_000L ? recentCatchUps + 1 : 1;
+        lastCatchUpNs = now;
+        // 1, 2, then every 4 seconds: a key frame is large, and too many would hurt more than they help.
+        nextCatchUpNs = now + (1_000_000_000L << Math.min(2, recentCatchUps - 1));
+        output.caughtUp(recentCatchUps);
     }
 
     private MediaFormat format(boolean lowLatency) {
         final MediaFormat format = MediaFormat.createVideoFormat(mime, width, height);
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, Math.max(4 * 1024 * 1024, width * height));
+        final int fps = output.streamFps();
+        // Without it Android assumes 30, and TVs tune their picture processing to it.
+        if (fps > 0) format.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
         if (lowLatency) {
             // Unknown keys are ignored; these turn on the chips' low-delay modes.
             format.setInteger("low-latency", 1);
@@ -154,19 +254,29 @@ final class SurfaceDecoder implements VideoDecoder {
     private boolean start(Surface surface) {
         for (boolean lowLatency : new boolean[]{true, false}) {
             try {
-                freeInputs.clear();
-                pending.clear();
                 broken = false;
-                codec = MediaCodec.createByCodecName(codecName);
-                thread = new HandlerThread("tailremote-decoder");
+                lateSinceNs = 0;
+                lastCatchUpNs = 0;
+                limitMs = 0;
+                final MediaCodec mc = MediaCodec.createByCodecName(codecName);
+                codec = mc;
+                thread = new HandlerThread("tailremote-decoder", android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);
                 thread.start();
-                codec.setCallback(codecCallback(), new Handler(thread.getLooper()));
-                codec.setOnFrameRenderedListener((mc, ptsUs, shownNs) -> {
+                final Handler handler = new Handler(thread.getLooper());
+                final FramePacer frames = new FramePacer(mc, handler, output);
+                pacer = frames;
+                mc.setCallback(codecCallback(frames), handler);
+                mc.setOnFrameRenderedListener((c, ptsUs, shownNs) -> {
+                    frames.shown(ptsUs, shownNs);
                     final Long arrived = arrivals.remove(ptsUs);
-                    if (arrived != null) output.frameDelay((shownNs - arrived) / 1e6);
-                }, new Handler(thread.getLooper()));
-                codec.configure(format(lowLatency), surface, null, 0);
-                codec.start();
+                    if (arrived != null) output.frameDelay(ptsUs / 1000, shownNs, (shownNs - arrived) / 1e6);
+                }, handler);
+                askForFrameRate(surface);
+                mc.configure(format(lowLatency), surface, null, 0);
+                mc.start();
+                synchronized (lock) {
+                    lastProgressNs = System.nanoTime();
+                }
                 boundSurface = surface;
                 output.videoSize(width, height);
                 return true;
@@ -178,28 +288,48 @@ final class SurfaceDecoder implements VideoDecoder {
         return false;
     }
 
-    private MediaCodec.Callback codecCallback() {
+    /** Asks for a fast screen mode for the video itself; some TVs only listen to this. */
+    private void askForFrameRate(Surface surface) {
+        final int fps = output.streamFps();
+        if (Build.VERSION.SDK_INT < 31) return;
+        try {
+            // 0 withdraws an earlier wish.
+            surface.setFrameRate(fps > 60 ? fps : 0, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "setFrameRate", e);
+        }
+    }
+
+    private MediaCodec.Callback codecCallback(FramePacer frames) {
         return new MediaCodec.Callback() {
             @Override
             public void onInputBufferAvailable(MediaCodec mc, int index) {
-                if (mc == codec) freeInputs.add(index);
+                synchronized (lock) {
+                    if (mc != codec) return;
+                    freeInputs.add(index);
+                }
+                if (!feed(mc)) broken = true;
             }
 
             @Override
             public void onOutputBufferAvailable(MediaCodec mc, int index, MediaCodec.BufferInfo info) {
                 if (mc != codec) return;
+                final long now = System.nanoTime();
                 try {
-                    // "Due now": the screen then skips to the newest finished frame. Without a time
-                    // Android shows every frame in turn, so any hiccup stays as lasting delay.
-                    if (info.size > 0) mc.releaseOutputBuffer(index, System.nanoTime());
+                    if (info.size > 0) frames.show(index, info.presentationTimeUs, now);
                     else mc.releaseOutputBuffer(index, false);
                 } catch (IllegalStateException e) {
                     return;
                 }
-                final Long captureNs = pending.remove(info.presentationTimeUs);
-                if (captureNs == null) return;
+                final Long arrived;
+                synchronized (lock) {
+                    arrived = decoding.remove(info.presentationTimeUs);
+                    lastProgressNs = now;
+                }
+                if (arrived == null) return;
+                watchDelay(now, (now - arrived) / 1e6);
                 output.frameShown();
-                final VideoFrame frame = new VideoFrame(new Shown(width, height), 0, captureNs);
+                final VideoFrame frame = new VideoFrame(new Shown(width, height), 0, info.presentationTimeUs * 1000);
                 callback.onDecodedFrame(frame, null, null);
                 frame.release();
             }
@@ -230,8 +360,12 @@ final class SurfaceDecoder implements VideoDecoder {
 
     private void stop() {
         final MediaCodec old = codec;
-        codec = null;
+        synchronized (lock) {
+            codec = null;
+        }
         boundSurface = null;
+        if (pacer != null) pacer.close();
+        pacer = null;
         if (old != null) {
             try {
                 old.stop();
@@ -250,8 +384,12 @@ final class SurfaceDecoder implements VideoDecoder {
             }
             thread = null;
         }
-        freeInputs.clear();
-        pending.clear();
+        synchronized (lock) {
+            freeInputs.clear();
+            backlog.clear();
+            decoding.clear();
+            needKeyFrame = false;
+        }
         arrivals.clear();
     }
 

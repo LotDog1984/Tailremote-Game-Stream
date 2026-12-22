@@ -117,3 +117,25 @@ test('controllers: the page stays out of the way when the app sends the input', 
   assert.deepEqual(sent, []);
   assert.deepEqual(presses, ['Pad']);
 });
+
+test('a TV that falls behind gets fewer bits before fewer frames', async () => {
+  const { easierRates } = await import('../web/native-video.js');
+  const steps = [];
+  let rates = { fps: 120, mbps: 150 };
+  while (rates) {
+    steps.push(`${rates.fps}@${rates.mbps}`);
+    rates = easierRates(rates, 120);
+  }
+  assert.deepEqual(steps, ['120@150', '120@40', '120@25', '90@25', '60@25']);
+  // Frames above the screen's own rate are never seen, so those go at once.
+  assert.deepEqual(easierRates({ fps: 144, mbps: 20 }, 60), { fps: 60, mbps: 20 });
+});
+
+test('the whole PC to TV delay is measured on the PC clock, across its wrap', async () => {
+  const { totalDelayMs } = await import('../web/panel-stream.js');
+  const clock = { media: 5000, at: 100000, took: 4 };
+  assert.equal(totalDelayMs({ shownAt: 101000, shownCaptureMs: 5960 }, clock), 40);
+  const wrap = 2 ** 32 / 90;
+  assert.ok(Math.abs(totalDelayMs({ shownAt: 100010, shownCaptureMs: wrap - 25 }, clock ? { media: 5, at: 100000 } : null) - 40) < 0.001);
+  assert.ok(Number.isNaN(totalDelayMs({ shownAt: 1 }, clock)));
+});

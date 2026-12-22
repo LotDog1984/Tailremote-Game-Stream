@@ -378,6 +378,13 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
                   .set("hdr", s.hdr)
                   .set("totalEncodeTime", s.seconds)
                   .set("error", s.error);
+        if (const int64_t start = s.mediaClockStartUs.load(std::memory_order_relaxed); start != 0) {
+            // The capture clock right now, in ms, as frame timestamps carry it (they wrap at 2^32 / 90 ms).
+            const int64_t nowUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            const uint32_t rtp = static_cast<uint32_t>(static_cast<uint64_t>(nowUs - start) * 90ULL / 1000ULL);
+            doc.root().set("mediaClockMs", static_cast<double>(rtp) / 90.0);
+        }
         if (!s.errorCode.empty()) doc.root().set("errorCode", s.errorCode);
         if (!networkPath.empty()) doc.root().set("networkPath", networkPath);
         reply(res, doc);

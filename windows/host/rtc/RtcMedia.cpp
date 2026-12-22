@@ -36,6 +36,9 @@ VideoPipeline::VideoPipeline(Display display,
         const char* lastCursorShape = "default";
         constexpr int kMaxConsecutiveErrors = 15;
         const auto epoch = std::chrono::steady_clock::now();
+        stats->mediaClockStartUs.store(
+            std::chrono::duration_cast<std::chrono::microseconds>(epoch.time_since_epoch()).count(),
+            std::memory_order_relaxed);
         bool respawnedForDesktop = false;
 
         auto targetSizeFor = [&](const Display& d, int fps) -> PixelSize {

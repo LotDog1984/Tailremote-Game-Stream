@@ -59,6 +59,16 @@ final class NativeRtc implements SurfaceDecoder.Output {
         void frameRate(int fps, boolean exact);
 
         float refreshRate();
+
+        String appVersion();
+
+        /** The screen's modes, for the diagnostics. */
+        String displayModes();
+
+        /** What controllers are on USB and how the app uses them, for the diagnostics. */
+        String usbStatus();
+
+        void retryUsb();
     }
 
     private final Context context;
@@ -163,15 +173,38 @@ final class NativeRtc implements SurfaceDecoder.Output {
     private double delayTotal;
     private int delayCount;
     private double lastDelay = -1;
+    private long shownCaptureMs;
+    private long shownAtNs;
+    private volatile int streamFps;
+    private volatile int catchUps;
     private final Object delayLock = new Object();
 
     @Override
-    public void frameDelay(double milliseconds) {
+    public void frameDelay(long captureMs, long shownNs, double milliseconds) {
         if (milliseconds < 0 || milliseconds > 10000) return;
         synchronized (delayLock) {
             delayTotal += milliseconds;
             delayCount++;
+            shownCaptureMs = captureMs;
+            shownAtNs = shownNs;
         }
+    }
+
+    @Override
+    public int streamFps() {
+        return streamFps;
+    }
+
+    @Override
+    public float screenHz() {
+        return screen.refreshRate();
+    }
+
+    @Override
+    public void caughtUp(int inARow) {
+        catchUps++;
+        // The page lowers the frame rate when once is not enough.
+        emit(event("behind", pcId, "inARow", inARow, "screenHz", Math.round(screen.refreshRate())));
     }
 
     /** What this device adds: averages since the last call, or the last known ones. */
@@ -181,11 +214,20 @@ final class NativeRtc implements SurfaceDecoder.Output {
         synchronized (delayLock) {
             if (delayCount > 0) lastDelay = delayTotal / delayCount;
             if (lastDelay >= 0) o.put("toScreenMs", lastDelay);
+            if (shownAtNs != 0) {
+                // The page compares this with the PC's clock for the whole way from PC to TV.
+                o.put("shownCaptureMs", shownCaptureMs);
+                o.put("shownAt", System.currentTimeMillis() - (System.nanoTime() - shownAtNs) / 1e6);
+            }
             delayTotal = 0;
             delayCount = 0;
         }
         final double pad = pads.takeDelay();
         if (pad >= 0) o.put("controllerMs", pad);
+        o.put("catchUps", catchUps);
+        o.put("app", screen.appVersion());
+        o.put("usb", screen.usbStatus());
+        o.put("modes", screen.displayModes());
         return o;
     }
 
@@ -240,6 +282,7 @@ final class NativeRtc implements SurfaceDecoder.Output {
             config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN;
             pcId = id;
             firstFrameSent = false;
+            catchUps = 0;
             pc = factory().createPeerConnection(config, new Observer(id));
             return pc != null;
         } catch (RuntimeException e) {
@@ -374,6 +417,7 @@ final class NativeRtc implements SurfaceDecoder.Output {
                     for (Map.Entry<String, Object> m : stats.getMembers().entrySet()) o.put(m.getKey(), json(m.getValue()));
                     o.put("id", stats.getId());
                     o.put("type", stats.getType());
+                    o.put("timestamp", stats.getTimestampUs() / 1000);
                     out.put(o);
                 }
                 out.put(delays());
@@ -398,7 +442,14 @@ final class NativeRtc implements SurfaceDecoder.Output {
 
     @JavascriptInterface
     public void setFrameRate(int fps, boolean exact) {
+        streamFps = fps;
         screen.frameRate(fps, exact);
+    }
+
+    /** Asks again for a USB controller the person refused earlier. */
+    @JavascriptInterface
+    public void retryUsb() {
+        screen.retryUsb();
     }
 
     @JavascriptInterface

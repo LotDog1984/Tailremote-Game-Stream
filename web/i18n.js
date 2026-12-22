@@ -66,6 +66,8 @@ const EN_DICT = {
   "gamepad.working": "{name}: button received, the PC has this controller.",
   "gamepad.waiting": "{name}: button pressed, but the PC has not added the controller.",
   "gamepad.addFailed": "The PC couldn't add controller {n}. Restart the PC and try again.",
+  "video.slowedBitrate": "The TV was falling behind, so the bitrate is now {mbps} Mbps.",
+  "video.slowedFps": "The TV was falling behind, so the stream now runs at {fps} fps to stay free of lag.",
   "gamepad.noRumble": "The game wants to vibrate, but this controller has no vibration on this device.",
   "pointerLock.on": "Mouse captured for games. Press Ctrl+Alt+Shift+M or Esc to release.",
   "drop.downloads.title": "Downloads",
