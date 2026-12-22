@@ -16,6 +16,8 @@ final class PadLink {
     static final int SLOTS = 4;
     private static final int REPEAT_MS = 8;
     private static final int HEARTBEAT_MS = 100;
+    /** Buttons go out at once; stick movement at most this often, to keep Wi-Fi clear for video. */
+    private static final int STICK_MS = 4;
 
     interface Sender {
         void send(byte[] packet);
@@ -33,6 +35,8 @@ final class PadLink {
     // Only touched on the handler thread.
     private final byte[][] state = new byte[SLOTS][];
     private final int[] sequence = new int[SLOTS];
+    private final long[] sentAt = new long[SLOTS];
+    private final Runnable sendWaiting = this::sendWaiting;
     private boolean open;
     private long delayTotal;
     private int delayCount;
@@ -93,20 +97,31 @@ final class PadLink {
             }
             waiting.add(new Change(slot, next, time));
         }
-        handler.post(this::sendWaiting);
+        handler.post(sendWaiting);
     }
 
     private void sendWaiting() {
         for (;;) {
             final Change change;
             synchronized (waiting) {
-                change = waiting.poll();
+                change = waiting.peek();
+                if (change == null) return;
+                final byte[] now = state[change.slot];
+                final boolean sticksOnly = waiting.size() == 1 && now != null
+                        && now[5] == change.packet[5] && now[6] == change.packet[6];
+                final long early = sentAt[change.slot] + STICK_MS - android.os.SystemClock.uptimeMillis();
+                if (sticksOnly && early > 0) {
+                    handler.removeCallbacks(sendWaiting);
+                    handler.postDelayed(sendWaiting, early);
+                    return;
+                }
+                waiting.poll();
             }
-            if (change == null) return;
             final int slot = change.slot;
             if (java.util.Arrays.equals(state[slot], change.packet)) continue;
             state[slot] = change.packet;
             send(slot);
+            sentAt[slot] = android.os.SystemClock.uptimeMillis();
             handler.removeCallbacks(repeat[slot]);
             handler.postDelayed(repeat[slot], REPEAT_MS);
             if (!open) continue;

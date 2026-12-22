@@ -22,7 +22,7 @@ import java.util.Locale;
  * (A, B, X, Y, LB, RB, LT, RT, Back, Start, LS, RS, Up, Down, Left, Right,
  * Guide) and 4 axes (left X/Y, right X/Y, down = positive Y).
  */
-final class GamepadBridge {
+final class GamepadBridge implements UsbPads.Listener {
     private static final int BUTTONS = 17;
     private static final int MAX_PADS = 4;
 
@@ -46,6 +46,9 @@ final class GamepadBridge {
     interface Listener {
         void onMenuCombo();
         void onChangeHost();
+
+        /** XInput bits of buttons just pressed on a USB controller, which sends no Android key events. */
+        void onUsbButtons(int pressed);
     }
 
     private volatile Listener listener;
@@ -111,14 +114,18 @@ final class GamepadBridge {
     }
 
     private Pad padFor(InputDevice device) {
-        Pad pad = pads.get(device.getId());
+        return padFor(device.getId());
+    }
+
+    private Pad padFor(int deviceId) {
+        Pad pad = pads.get(deviceId);
         if (pad != null) return pad;
         boolean[] used = new boolean[MAX_PADS];
         for (int i = 0; i < pads.size(); i++) used[pads.valueAt(i).index] = true;
         for (int i = 0; i < MAX_PADS; i++) {
             if (!used[i]) {
-                pad = new Pad(device.getId(), i);
-                pads.put(device.getId(), pad);
+                pad = new Pad(deviceId, i);
+                pads.put(deviceId, pad);
                 return pad;
             }
         }
@@ -220,9 +227,66 @@ final class GamepadBridge {
         return true;
     }
 
+    private volatile UsbPads usb;
+
+    void setUsb(UsbPads u) {
+        usb = u;
+    }
+
+    private static int usbKey(int id) {
+        return -1 - id;
+    }
+
+    // XInput button bit for each button in the W3C order; 0 for the triggers.
+    private static final int[] XUSB = {
+            0x1000, 0x2000, 0x4000, 0x8000, 0x0100, 0x0200, 0, 0,
+            0x0020, 0x0010, 0x0040, 0x0080, 0x0001, 0x0002, 0x0004, 0x0008, 0x0400,
+    };
+
+    @Override
+    public void onUsbPad(int id, int bits, int lt, int rt, int lx, int ly, int rx, int ry) {
+        boolean combo;
+        int pressed = 0;
+        synchronized (lock) {
+            final Pad pad = padFor(usbKey(id));
+            if (pad == null) return;
+            combo = pad.buttons[8] == 0f || pad.buttons[9] == 0f;
+            for (int i = 0; i < BUTTONS; i++) {
+                if (XUSB[i] == 0) continue;
+                final boolean down = (bits & XUSB[i]) != 0;
+                if (down && pad.buttons[i] == 0f) pressed |= XUSB[i];
+                pad.buttons[i] = down ? 1f : 0f;
+            }
+            pad.buttons[6] = lt / 255f;
+            pad.buttons[7] = rt / 255f;
+            pad.axes[0] = Math.max(-1f, lx / 32767f);
+            pad.axes[1] = -Math.max(-1f, ly / 32767f);
+            pad.axes[2] = Math.max(-1f, rx / 32767f);
+            pad.axes[3] = -Math.max(-1f, ry / 32767f);
+            combo = combo && pad.buttons[8] > 0f && pad.buttons[9] > 0f;
+            push(pad, android.os.SystemClock.uptimeMillis());
+        }
+        final Listener l = listener;
+        if (l == null) return;
+        if (combo) l.onMenuCombo();
+        if (pressed != 0) l.onUsbButtons(pressed);
+    }
+
+    @Override
+    public void onUsbPadGone(int id) {
+        synchronized (lock) {
+            final Pad pad = pads.get(usbKey(id));
+            if (pad == null) return;
+            final PadLink l = link;
+            if (l != null) l.remove(pad.index);
+            pads.remove(usbKey(id));
+        }
+    }
+
     private void dropRemovedLocked() {
         for (int i = pads.size() - 1; i >= 0; i--) {
-            if (InputDevice.getDevice(pads.keyAt(i)) != null) continue;
+            // USB pads (negative ids) say themselves when they are gone.
+            if (pads.keyAt(i) < 0 || InputDevice.getDevice(pads.keyAt(i)) != null) continue;
             final PadLink l = link;
             if (l != null) l.remove(pads.valueAt(i).index);
             pads.removeAt(i);
@@ -266,13 +330,17 @@ final class GamepadBridge {
     /** Plays host rumble (0..1 per motor) on the controller in the given slot. */
     @JavascriptInterface
     public boolean rumble(int index, double strong, double weak) {
-        int deviceId = -1;
+        int deviceId = Integer.MIN_VALUE;
         synchronized (lock) {
             for (int i = 0; i < pads.size(); i++) {
                 if (pads.valueAt(i).index == index) deviceId = pads.valueAt(i).deviceId;
             }
         }
-        final InputDevice device = deviceId >= 0 ? InputDevice.getDevice(deviceId) : null;
+        if (deviceId < 0) {
+            final UsbPads u = usb;
+            return u != null && deviceId != Integer.MIN_VALUE && u.rumble(-1 - deviceId, strong, weak);
+        }
+        final InputDevice device = InputDevice.getDevice(deviceId);
         if (device == null) return false;
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             // Two motors where Android offers them: the strong one first, then the weak one.

@@ -67,6 +67,10 @@ is needed.
   menu. Back again closes the menu.
 - On the app list, press Back twice to change PC.
 - Pair controllers with the TV as usual. Up to four are forwarded, with rumble.
+- Xbox-style controllers on a cable or USB dongle: Android asks whether the app may
+  use the controller. Press **Allow** and the app reads it directly, which gives
+  vibration (Android itself offers none for most of them) and the least input delay.
+  Without it the controller still works, but does not vibrate.
 
 ## Notes
 

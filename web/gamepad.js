@@ -244,6 +244,8 @@ export function createGamepadBridge({
       enabled = Boolean(next);
     },
     stop() {
+      // Leave no motor running after the stream ends.
+      for (const { slot, pad } of slots.values()) if (pad?.native) rumble({ index: slot, strong: 0, weak: 0 });
       disconnectAll();
       enabled = false;
     },

@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     private HostDiscovery discovery;
     /** Plays the video itself on TVs; see NativeRtc. */
     private NativeRtc rtc;
+    private UsbPads usbPads;
     private FrameLayout stage;
     private volatile Surface videoSurface;
     private volatile int surfaceGeneration;
@@ -98,6 +99,8 @@ public final class MainActivity extends Activity {
             }
         }, gamepads.isTv());
         gamepads.setLink(rtc.pads());
+        usbPads = new UsbPads(this, gamepads);
+        gamepads.setUsb(usbPads);
         final android.hardware.input.InputManager inputs =
                 (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
         if (inputs != null) inputs.registerInputDeviceListener(deviceListener, null);
@@ -112,6 +115,11 @@ public final class MainActivity extends Activity {
             @Override
             public void onChangeHost() {
                 runOnUiThread(() -> showSetup(prefs().getString(KEY_URL, "")));
+            }
+
+            @Override
+            public void onUsbButtons(int pressed) {
+                runOnUiThread(() -> navigateWithUsbPad(pressed));
             }
         });
         final String url = prefs().getString(KEY_URL, "");
@@ -307,6 +315,26 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         if (firstRecent != null) firstRecent.requestFocus();
         else input.requestFocus();
+    }
+
+    /** Moves around the app's own screens (not the page, which reads the controller itself). */
+    private void navigateWithUsbPad(int pressed) {
+        if (web != null) return;
+        userMovedOnSetup = true;
+        final View focus = getCurrentFocus();
+        if ((pressed & 0x2000) != 0) {
+            onBackPressed();
+            return;
+        }
+        if (focus == null) return;
+        if ((pressed & 0x1000) != 0) {
+            focus.performClick();
+            return;
+        }
+        final int direction = (pressed & 0x0001) != 0 ? View.FOCUS_UP : (pressed & 0x0002) != 0 ? View.FOCUS_DOWN
+                : (pressed & 0x0004) != 0 ? View.FOCUS_LEFT : (pressed & 0x0008) != 0 ? View.FOCUS_RIGHT : 0;
+        final View next = direction == 0 ? null : focus.focusSearch(direction);
+        if (next != null) next.requestFocus(direction);
     }
 
     private android.view.Display.Mode homeMode;
@@ -510,6 +538,8 @@ public final class MainActivity extends Activity {
             web.requestUnbufferedDispatch(android.view.InputDevice.SOURCE_CLASS_JOYSTICK);
         }
         web.loadUrl(url);
+        // Asks for the controller now, before the game needs it.
+        usbPads.start();
         final WebView started = web;
         started.postDelayed(() -> {
             if (started == web && !pageLoaded) showLoadError(url, getString(R.string.error_timeout));
@@ -713,6 +743,7 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         holdWifi(true);
+        if (web != null) usbPads.start();
         if (rtc != null) rtc.setBackground(false);
     }
 
@@ -720,11 +751,14 @@ public final class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         holdWifi(false);
+        // Hand the controller back to Android for whatever comes to the front.
+        if (usbPads != null) usbPads.stop();
         if (rtc != null) rtc.setBackground(true);
     }
 
     @Override
     protected void onDestroy() {
+        if (usbPads != null) usbPads.stop();
         final android.hardware.input.InputManager inputs =
                 (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
         if (inputs != null) inputs.unregisterInputDeviceListener(deviceListener);
