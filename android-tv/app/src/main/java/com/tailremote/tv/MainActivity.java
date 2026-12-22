@@ -401,6 +401,12 @@ public final class MainActivity extends Activity {
         }
         web.setWebChromeClient(new WebChromeClient() {
             @Override
+            public android.graphics.Bitmap getDefaultVideoPoster() {
+                // No play icon over a video that has not started, or that the app plays itself.
+                return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+            }
+
+            @Override
             public void onPermissionRequest(PermissionRequest request) {
                 // Only the host's own page is loaded; it may ask for audio playback resources.
                 request.grant(request.getResources());

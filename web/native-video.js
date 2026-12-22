@@ -63,6 +63,9 @@ function adaptVideo(win, video, bridge) {
   const state = { src: null, width: 0, height: 0, shown: false, paused: true, muted: true };
   const root = win.document.documentElement;
   const body = win.document.body;
+  // Android paints a big grey play icon over a video element that has no source of
+  // its own, which would cover the real picture. Keep the element for layout only.
+  video.style?.setProperty('visibility', 'hidden', 'important');
   // The page is see-through only while there is a picture behind it.
   const reveal = () => {
     const on = Boolean(state.src && state.shown);
