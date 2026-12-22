@@ -265,12 +265,31 @@
       if (count) note = `Last controller data from a device: ${ago < 2 ? 'just now' : ago + ' seconds ago'}.`;
       if (d.padProblem === 'driver') note += ' This PC could not open the controller driver: restart the PC, then try again.';
       if (d.padProblem === 'add') note += ' This PC could not add the virtual controller: restart the PC, then try again.';
+      const rumbles = Number(d.padRumbles) || 0;
+      if (n) note += rumbles ? ` Games have sent ${rumbles} vibration commands.` : ' No game has asked for vibration yet.';
+      $('padsRumble').hidden = !n;
+      if (!n) $('padsRumbleNote').hidden = true;
       $('padsData').textContent = note;
       $('padsData').hidden = !ok;
     } catch (e) {
       $('vigemStatus').textContent = e.message;
     }
   }
+  $('padsRumble').addEventListener('click', async () => {
+    const b = $('padsRumble');
+    b.disabled = true;
+    const note = $('padsRumbleNote');
+    try {
+      const d = await api('/api/manage/rumble', 'POST', {});
+      note.textContent = d.controllers
+        ? 'Sent. Did the controller vibrate? If not, look at the device you play from: it says when a controller has no vibration there.'
+        : 'No controller is connected right now.';
+    } catch (e) {
+      note.textContent = e.message;
+    }
+    note.hidden = false;
+    b.disabled = false;
+  });
   $('vigemInstall').addEventListener('click', async () => {
     const b = $('vigemInstall');
     b.disabled = true;

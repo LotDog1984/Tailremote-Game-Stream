@@ -436,6 +436,11 @@ export function installPanels({
     const prefs = getPrefs();
     if (prefs[key] === value) return;
     prefs[key] = value;
+    if (key === 'showPointer') {
+      $('stage').classList.toggle('cursor-always', value);
+      save();
+      return;
+    }
     if (key === 'codec') onCodecChange?.();
     if (key === 'fpsCap') prefs.fps = streamMode(prefs).fps;
     save();

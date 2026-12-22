@@ -1609,14 +1609,15 @@ dialog select:hover {
   cursor: pointer;
 }
 .rowIconBtn svg { display: block; flex: none; }
-#stage.cursor-embedded {
+#stage.cursor-hidden:not(.cursor-always),
+#stage.cursor-embedded:not(.cursor-always) {
   cursor: none !important;
 }
 #stage.cursor-embedded #touchCursor {
   display: none;
 }
-#stage.cursor-baked:not(.drag-active),
-#stage.cursor-baked:not(.drag-active) * {
+#stage.cursor-baked:not(.drag-active, .cursor-always),
+#stage.cursor-baked:not(.drag-active, .cursor-always) * {
   cursor: none !important;
 }
 

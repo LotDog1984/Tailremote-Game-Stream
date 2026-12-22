@@ -80,8 +80,12 @@ public:
         uint64_t messages = 0;        // controller packets received
         int secondsSinceLast = -1;    // -1: none yet
         const char* problem = "";     // "", "driver" (can't open ViGEmBus) or "add" (plug failed)
+        uint64_t rumbles = 0;         // vibration commands games have sent
     };
     static Diagnostics diagnostics();
+    // Vibrates (or stops) every connected controller, for the test in Games & settings.
+    // Returns how many were told.
+    static unsigned testRumble(uint8_t strength);
 
 private:
     static void onRumble(void* ctx, uint8_t slot, uint8_t largeMotor, uint8_t smallMotor);
@@ -92,6 +96,8 @@ private:
         bool hasSeq = false;
         uint16_t seq = 0;
         uint64_t plugRetryAtMs = 0;
+        bool submitted = false;
+        GamepadReport report{};
         bool failReported = false;
     };
 

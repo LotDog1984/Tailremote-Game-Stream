@@ -31,7 +31,7 @@ function measureViewerHz() {
       done = true;
       resolve(hz);
     };
-    const fallback = setTimeout(() => finish(60), 400);
+    const fallback = setTimeout(() => finish(60), 1200);
     const deltas = [];
     let last = 0;
     const step = (now) => {
@@ -44,8 +44,9 @@ function measureViewerHz() {
       }
       clearTimeout(fallback);
       deltas.sort((a, b) => a - b);
-      const median = deltas[Math.floor(deltas.length / 2)];
-      const hz = median > 0 ? 1000 / median : 60;
+      // The page is still loading, so some frames come late: trust the quicker ones.
+      const frame = deltas[Math.floor(deltas.length / 4)];
+      const hz = frame > 0 ? 1000 / frame : 60;
       finish(refreshTier(hz));
     };
     requestAnimationFrame(step);
@@ -61,6 +62,7 @@ const DEFAULTS = {
   hud: false,
   hdr: false,
   gameMode: false,
+  showPointer: false,
   fpsCap: 'auto',
   // 'auto' lets bandwidth estimation pick up to 50 Mbps; a number (Mbps) is the user's ceiling.
   bitrate: 'auto',
@@ -141,10 +143,9 @@ function startViewer() {
     const cap = Math.min(hostHz, viewerHz, hostMax);
     return [30, 60, 90, 120, 144, 165, 240].filter((f) => f <= cap);
   }
-  // What can be picked. The TV app offers every rate the PC accepts, since TVs often
-  // under-report theirs and the app can switch the TV to a faster mode.
+  // What can be picked: every rate the PC accepts, since screens often under-report
+  // theirs (and the TV app can switch the TV to a faster mode).
   function availableFps() {
-    if (!isTvApp()) return matchedFps();
     return [30, 60, 90, 120, 144, 165, 240].filter((f) => f <= (Number(host?.maxFps) || 120));
   }
   function autoFps() {
@@ -482,6 +483,7 @@ function startViewer() {
     }
     prefs.hdr = Boolean(prefs.hdr);
     prefs.gameMode = Boolean(prefs.gameMode);
+    prefs.showPointer = Boolean(prefs.showPointer);
     if (prefs.fpsCap !== 'auto' && !Number.isInteger(prefs.fpsCap)) prefs.fpsCap = 'auto';
     if (prefs.bitrate !== 'auto' && !(Number.isInteger(prefs.bitrate) && prefs.bitrate >= 1 && prefs.bitrate <= 150)) prefs.bitrate = 'auto';
     prefs.resolution = normalizeResolution(

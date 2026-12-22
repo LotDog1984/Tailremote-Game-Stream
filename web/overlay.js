@@ -163,7 +163,7 @@ export function setTouchCursorShape(shape) {
 export function resetRemoteCursor() {
   const stage = $('stage');
   if (stage) {
-    stage.classList.remove('cursor-embedded');
+    stage.classList.remove('cursor-embedded', 'cursor-hidden');
     stage.style.cursor = '';
   }
   setTouchCursorShape('default');

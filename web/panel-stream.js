@@ -200,11 +200,14 @@ export function renderStreamPanel({
   // rate (e.g. 60) is kept for games that are locked to it or to save bandwidth.
   const tiers = availableFps?.() || [];
   if (tiers.length > 1) {
+    const pcHz = Math.round(Number(getDisplay()?.refreshRate) || 0);
+    // The PC draws no more frames than its own screen shows, so say when that is the limit.
+    const rate = (f) => (pcHz && f > pcHz + 1 ? t('panel.frameRateAbovePc', { fps: f, hz: pcHz }) : f + ' fps');
     const top = autoFps?.() || tiers[tiers.length - 1];
     selectField(
       details,
       t('panel.frameRate'),
-      [['auto', t('panel.frameRateAuto', { fps: top })], ...tiers.filter((f) => f >= 30).map((f) => [String(f), f + ' fps'])],
+      [['auto', t('panel.frameRateAuto', { fps: top })], ...tiers.filter((f) => f >= 30).map((f) => [String(f), rate(f)])],
       prefs.fpsCap === 'auto' || !tiers.includes(prefs.fpsCap) ? 'auto' : String(prefs.fpsCap),
       (v) => preference('fpsCap', v === 'auto' ? 'auto' : Number(v)),
     );
@@ -213,6 +216,8 @@ export function renderStreamPanel({
   // (a scene cut, an explosion) can queue behind itself on the network.
   segmentedField(details, t('panel.gameMode'), [['off', t('panel.off')], ['on', t('panel.on')]],
     prefs.gameMode ? 'on' : 'off', (v) => preference('gameMode', v === 'on'));
+  segmentedField(details, t('panel.showPointer'), [['off', t('panel.off')], ['on', t('panel.on')]],
+    prefs.showPointer ? 'on' : 'off', (v) => preference('showPointer', v === 'on'));
   if (canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
     segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
       getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));

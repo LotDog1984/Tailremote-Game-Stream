@@ -287,6 +287,9 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('gamepads:native', (event) => {
       event.returnValue = Boolean(nativePads);
     });
+    ipcMain.on('gamepads:rumble', (event, index, strong, weak) => {
+      if (win && event.sender === win.webContents) nativePads?.rumble(index, strong, weak);
+    });
     installPermissions();
     installIpc();
     buildMenu();

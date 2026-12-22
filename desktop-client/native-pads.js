@@ -46,6 +46,7 @@ function startNativePads(app, onPads) {
       if (buf.length > 65536) buf = '';
     });
     child.on('error', () => {});
+    child.stdin.on('error', () => {});
     child.on('exit', () => {
       onPads('[]');
       if (!stopped && restarts++ < 5) setTimeout(run, 1000);
@@ -53,6 +54,13 @@ function startNativePads(app, onPads) {
   };
   run();
   return {
+    // Vibrates a pad until the next call: strengths from 0 to 1.
+    rumble(index, strong, weak) {
+      if (![index, strong, weak].every(Number.isFinite)) return;
+      try {
+        child.stdin.write(`rumble ${Math.trunc(index)} ${strong.toFixed(3)} ${weak.toFixed(3)}\n`);
+      } catch {}
+    },
     stop() {
       stopped = true;
       try {

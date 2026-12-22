@@ -317,6 +317,7 @@ export function initSession({
     }
     try {
       if (!window.RTCPeerConnection) throw new Error(t('conn.noWebRTC'));
+      stage.classList.toggle('cursor-always', Boolean(prefs.showPointer));
       const pc = new RTCPeerConnection({ iceServers: [] });
       const channel = pc.createDataChannel('input');
       channel.binaryType = 'arraybuffer';
@@ -368,7 +369,11 @@ export function initSession({
             return;
           }
           if (msg.type === 'gamepad-rumble') {
-            session.gamepads?.rumble(msg);
+            const played = session.gamepads?.rumble(msg);
+            if (!played && (msg.strong > 0 || msg.weak > 0) && !session.rumbleNoticeShown) {
+              session.rumbleNoticeShown = true;
+              getTransfer?.()?.showToast(t('gamepad.noRumble'), 6000);
+            }
             return;
           }
           if (msg.type === 'gamepad-plug') {
@@ -394,7 +399,9 @@ export function initSession({
           if (msg.type === 'cursor-shape' && typeof msg.cursor === 'string') {
             const valid = ALLOWED_CURSOR_SHAPES.has(msg.cursor);
             const nextCursor = valid ? msg.cursor : 'default';
-            stage.style.cursor = valid ? msg.cursor : '';
+            // Games often hide the pointer; the "always show" setting overrides that.
+            stage.style.cursor = valid && msg.cursor !== 'none' ? msg.cursor : '';
+            stage.classList.toggle('cursor-hidden', msg.cursor === 'none');
             setTouchCursorShape(nextCursor);
             return;
           }

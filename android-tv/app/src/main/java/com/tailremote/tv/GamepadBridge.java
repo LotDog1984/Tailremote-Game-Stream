@@ -274,15 +274,38 @@ final class GamepadBridge {
         }
         final InputDevice device = deviceId >= 0 ? InputDevice.getDevice(deviceId) : null;
         if (device == null) return false;
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            // Two motors where Android offers them: the strong one first, then the weak one.
+            final android.os.VibratorManager manager = device.getVibratorManager();
+            final int[] ids = manager.getVibratorIds();
+            if (ids.length >= 2) {
+                final android.os.CombinedVibration.ParallelCombination both = android.os.CombinedVibration.startParallel();
+                boolean any = false;
+                for (int i = 0; i < 2; i++) {
+                    final VibrationEffect effect = effect(i == 0 ? strong : weak, manager.getVibrator(ids[i]));
+                    if (effect == null) continue;
+                    both.addVibrator(ids[i], effect);
+                    any = true;
+                }
+                if (any) manager.vibrate(both.combine());
+                else manager.cancel();
+                return true;
+            }
+        }
         final Vibrator vibrator = device.getVibrator();
         if (vibrator == null || !vibrator.hasVibrator()) return false;
-        final double level = Math.max(strong, weak);
-        if (level <= 0.0) {
-            vibrator.cancel();
-            return true;
-        }
-        final int amplitude = (int) Math.max(1, Math.min(255, Math.round(level * 255.0)));
-        vibrator.vibrate(VibrationEffect.createOneShot(5000, amplitude));
+        final VibrationEffect effect = effect(Math.max(strong, weak), vibrator);
+        if (effect == null) vibrator.cancel();
+        else vibrator.vibrate(effect);
         return true;
+    }
+
+    /** A vibration that lasts until the game changes it, or null for "off". */
+    private static VibrationEffect effect(double level, Vibrator vibrator) {
+        if (level <= 0.0) return null;
+        // Simple motors only know on and off; asking them for a strength can do nothing.
+        final int amplitude = vibrator.hasAmplitudeControl()
+                ? (int) Math.max(1, Math.min(255, Math.round(level * 255.0))) : VibrationEffect.DEFAULT_AMPLITUDE;
+        return VibrationEffect.createOneShot(5000, amplitude);
     }
 }

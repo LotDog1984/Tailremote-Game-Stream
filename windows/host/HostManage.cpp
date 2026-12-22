@@ -240,7 +240,20 @@ void registerManageRoutes(http::Server& srv, bool isDirect, HostState& state) {
         doc.root()
             .set("padMessages", static_cast<int>(std::min<uint64_t>(pads.messages, 1000000000)))
             .set("padSecondsAgo", pads.secondsSinceLast)
-            .set("padProblem", pads.problem);
+            .set("padProblem", pads.problem)
+            .set("padRumbles", static_cast<int>(std::min<uint64_t>(pads.rumbles, 1000000000)));
+        reply(res, doc);
+    });
+
+    srv.Post("/api/manage/rumble", [local](const Req& r, Res& res) {
+        if (!local(r)) return replyError(res, "Local access required.", 403);
+        const unsigned told = VirtualGamepads::testRumble(200);
+        if (told) {
+            Sleep(700);
+            VirtualGamepads::testRumble(0);
+        }
+        auto doc = MutJsonDoc::object();
+        doc.root().set("controllers", static_cast<int>(told));
         reply(res, doc);
     });
 

@@ -109,6 +109,21 @@ void testPlugSubmitOrderAndUnplug() {
     pads.receive(first.data(), first.size());
     CHECK(backend->reports.size() == 1);
 
+    // An idle controller's heartbeat is not passed on as new input.
+    auto idle = packet(0, true, 11, 0x1000);
+    pads.receive(idle.data(), idle.size());
+    CHECK(backend->reports.size() == 1);
+    auto moved = packet(0, true, 12, 0x1000, 0, 0, 500);
+    pads.receive(moved.data(), moved.size());
+    CHECK(backend->reports.size() == 2);
+    backend->reports.pop_back();
+
+    // The vibration test reaches connected controllers.
+    const size_t framesBefore = sent.frames.size();
+    CHECK(VirtualGamepads::testRumble(200) == 1);
+    CHECK(sent.frames.back() == (std::vector<uint8_t>{kGamepadRumbleOpcode, 0, 200, 200}));
+    sent.frames.resize(framesBefore);
+
     // Sequence wrap-around still counts as newer.
     auto high = packet(2, true, 0xFFFE);
     auto wrapped = packet(2, true, 3, 0x4000);

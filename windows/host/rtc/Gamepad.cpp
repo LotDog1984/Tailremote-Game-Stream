@@ -1,6 +1,9 @@
 #include "Gamepad.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstring>
+#include <vector>
 
 namespace tv {
 namespace {
@@ -11,6 +14,19 @@ int16_t readLEI16(const uint8_t* p) {
     return static_cast<int16_t>(readLE16(p));
 }
 constexpr uint64_t kPlugRetryMs = 2000;
+
+std::mutex g_liveMutex;
+std::vector<VirtualGamepads*> g_live;
+std::atomic<uint64_t> g_rumbles{0};
+
+void addLive(VirtualGamepads* pads) {
+    std::lock_guard lock(g_liveMutex);
+    g_live.push_back(pads);
+}
+void removeLive(VirtualGamepads* pads) {
+    std::lock_guard lock(g_liveMutex);
+    g_live.erase(std::remove(g_live.begin(), g_live.end(), pads), g_live.end());
+}
 }
 
 bool parseGamepadPacket(const uint8_t* data, size_t len, GamepadPacket& out) {
@@ -32,12 +48,17 @@ bool parseGamepadPacket(const uint8_t* data, size_t len, GamepadPacket& out) {
 }
 
 VirtualGamepads::VirtualGamepads(NotifyFn notify, void* ctx)
-    : notify_(notify), ctx_(ctx), backend_(makeViGEmBackend(&VirtualGamepads::onRumble, this)) {}
+    : notify_(notify), ctx_(ctx), backend_(makeViGEmBackend(&VirtualGamepads::onRumble, this)) {
+    addLive(this);
+}
 
 VirtualGamepads::VirtualGamepads(std::unique_ptr<GamepadBackend> backend, NotifyFn notify, void* ctx)
-    : notify_(notify), ctx_(ctx), backend_(std::move(backend)) {}
+    : notify_(notify), ctx_(ctx), backend_(std::move(backend)) {
+    addLive(this);
+}
 
 VirtualGamepads::~VirtualGamepads() {
+    removeLive(this);
     close();
 }
 
@@ -45,6 +66,7 @@ void VirtualGamepads::onRumble(void* ctx, uint8_t slot, uint8_t largeMotor, uint
     // Runs on a backend thread; must not take mutex_ (unplug waits for that thread).
     auto* self = static_cast<VirtualGamepads*>(ctx);
     if (!self->notify_ || slot >= kMaxGamepads) return;
+    if (largeMotor || smallMotor) g_rumbles.fetch_add(1, std::memory_order_relaxed);
     const uint8_t frame[4] = {kGamepadRumbleOpcode, slot, largeMotor, smallMotor};
     self->notify_(self->ctx_, frame, sizeof(frame));
 }
@@ -70,8 +92,25 @@ VirtualGamepads::Diagnostics VirtualGamepads::diagnostics() {
         d.secondsSinceLast = static_cast<int>(ago / 1000);
     }
     const int problem = g_problem.load(std::memory_order_relaxed);
+    d.rumbles = g_rumbles.load(std::memory_order_relaxed);
     d.problem = problem == 1 ? "driver" : problem == 2 ? "add" : "";
     return d;
+}
+
+unsigned VirtualGamepads::testRumble(uint8_t strength) {
+    unsigned told = 0;
+    std::lock_guard live(g_liveMutex);
+    for (auto* pads : g_live) {
+        std::lock_guard lock(pads->mutex_);
+        if (pads->closed_ || !pads->notify_) continue;
+        for (uint8_t i = 0; i < kMaxGamepads; ++i) {
+            if (!pads->pads_[i].plugged) continue;
+            const uint8_t frame[4] = {kGamepadRumbleOpcode, i, strength, strength};
+            pads->notify_(pads->ctx_, frame, sizeof(frame));
+            ++told;
+        }
+    }
+    return told;
 }
 
 unsigned VirtualGamepads::totalPlugged() {
@@ -128,7 +167,12 @@ void VirtualGamepads::receive(const uint8_t* data, size_t len) {
     }
     pad.hasSeq = true;
     pad.seq = packet.seq;
-    backend_->submit(packet.index, packet.report);
+    // The viewer repeats an idle controller's state as a heartbeat. Windows counts every
+    // report as fresh input, and many games hide the mouse pointer while a controller
+    // seems active, so only real changes go through.
+    if (pad.submitted && std::memcmp(&pad.report, &packet.report, sizeof(pad.report)) == 0) return;
+    pad.submitted = backend_->submit(packet.index, packet.report);
+    pad.report = packet.report;
 }
 
 void VirtualGamepads::unplugAllLocked() {

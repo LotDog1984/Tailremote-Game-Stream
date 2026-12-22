@@ -8,7 +8,14 @@ const { contextBridge, ipcRenderer } = require('electron');
 const nativePads = ipcRenderer.sendSync('gamepads:native') === true;
 let padsJson = '[]';
 if (nativePads) ipcRenderer.on('gamepads', (_e, json) => { padsJson = typeof json === 'string' ? json : '[]'; });
-const padApi = nativePads ? { gamepads: () => padsJson, rumble: () => false } : {};
+const padApi = nativePads ? { gamepads: () => padsJson, rumble: (index, strong, weak) => {
+  // Whether this pad can vibrate comes with its state.
+  let pad;
+  try { pad = JSON.parse(padsJson).find((p) => p.index === index); } catch { /* not a pad list */ }
+  if (!pad || pad.rumble !== true) return false;
+  ipcRenderer.send('gamepads:rumble', index, strong, weak);
+  return true;
+} } : {};
 
 if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('tailremoteDesktop', {
