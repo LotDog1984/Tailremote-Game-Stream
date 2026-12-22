@@ -35,6 +35,9 @@ final class SurfaceDecoder implements VideoDecoder {
         /** The surface to draw on, or null while there is none. */
         Surface surface();
 
+        /** Changes whenever the surface is created anew (Android reuses the same object). */
+        int surfaceGeneration();
+
         void videoSize(int width, int height);
 
         void frameShown();
@@ -50,6 +53,7 @@ final class SurfaceDecoder implements VideoDecoder {
     private volatile MediaCodec codec;
     private HandlerThread thread;
     private Surface boundSurface;
+    private int boundGeneration;
     private volatile boolean broken;
     private volatile int width = 1280;
     private volatile int height = 720;
@@ -72,12 +76,13 @@ final class SurfaceDecoder implements VideoDecoder {
 
     @Override
     public VideoCodecStatus decode(EncodedImage image, DecodeInfo info) {
+        final int generation = output.surfaceGeneration();
         final Surface surface = output.surface();
         if (surface == null || !surface.isValid()) {
             stop();
             return VideoCodecStatus.NO_OUTPUT;
         }
-        if (codec != null && (broken || surface != boundSurface)) {
+        if (codec != null && (broken || surface != boundSurface || generation != boundGeneration)) {
             stop();
             // Makes WebRTC ask the PC for a new key frame.
             return VideoCodecStatus.ERROR;
@@ -91,6 +96,7 @@ final class SurfaceDecoder implements VideoDecoder {
                 height = image.encodedHeight;
             }
             if (!start(surface)) return VideoCodecStatus.ERROR;
+            boundGeneration = generation;
         }
         try {
             final Integer index = freeInputs.poll(100, TimeUnit.MILLISECONDS);

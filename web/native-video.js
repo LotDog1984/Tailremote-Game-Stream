@@ -211,6 +211,16 @@ export function installNativeVideo(win = typeof window !== 'undefined' ? window 
       return new Map(result.stats.map((report) => [report.id, report]));
     }
 
+    // The app sends controller input itself (no page in between). False on older apps.
+    startPads() {
+      return typeof bridge.startPads === 'function' && bridge.startPads(this.id) === true;
+    }
+
+    // Lets the app put the screen in a mode that shows this frame rate.
+    setFrameRate(fps, exact) {
+      bridge.setFrameRate?.(fps, exact);
+    }
+
     getReceivers() {
       return [];
     }

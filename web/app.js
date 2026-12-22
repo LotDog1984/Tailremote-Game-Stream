@@ -133,12 +133,22 @@ function startViewer() {
   const getSelectionGeneration = () => selectionGeneration;
   const isSelectionCurrent = (generation) => generation === selectionGeneration;
 
-  function availableFps() {
+  // What Auto may use: rates both screens can show.
+  function matchedFps() {
     const hostHz = refreshTier(Number(display?.refreshRate) || 60);
     // Rates above 120 need a host that accepts them (it advertises maxFps).
     const hostMax = Number(host?.maxFps) || 120;
     const cap = Math.min(hostHz, viewerHz, hostMax);
     return [30, 60, 90, 120, 144, 165, 240].filter((f) => f <= cap);
+  }
+  // What can be picked. The TV app offers every rate the PC accepts, since TVs often
+  // under-report theirs and the app can switch the TV to a faster mode.
+  function availableFps() {
+    if (!isTvApp()) return matchedFps();
+    return [30, 60, 90, 120, 144, 165, 240].filter((f) => f <= (Number(host?.maxFps) || 120));
+  }
+  function autoFps() {
+    return matchedFps().at(-1) || 60;
   }
   function streamMode(p = prefs) {
     const dataSaver = Boolean(p?.dataSaver);
@@ -147,7 +157,7 @@ function startViewer() {
     const cap = Number(p?.fpsCap);
     const pinned = !dataSaver && tiers.includes(cap) ? cap : null;
     return {
-      fps: dataSaver ? 30 : pinned || tiers[tiers.length - 1] || 60,
+      fps: dataSaver ? 30 : pinned || autoFps(),
       maxBitrateMbps: dataSaver ? 3 : (Number.isFinite(p?.bitrate) ? p.bitrate : null),
     };
   }
@@ -732,6 +742,7 @@ function startViewer() {
     save,
     streamMode,
     availableFps,
+    autoFps,
     codecName,
     selectDisplay,
     beginSelection,

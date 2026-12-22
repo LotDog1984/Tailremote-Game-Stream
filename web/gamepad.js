@@ -14,6 +14,8 @@ export const GAMEPAD_PACKET_SIZE = 17;
 export const MAX_GAMEPADS = 4;
 export const GAMEPAD_POLL_MS = 4;
 export const GAMEPAD_HEARTBEAT_MS = 100;
+// When the app sends the input itself, the page only watches for notes to show.
+export const GAMEPAD_WATCH_MS = 50;
 
 export const XUSB = Object.freeze({
   DPAD_UP: 0x0001,
@@ -134,6 +136,7 @@ export function createGamepadBridge({
   send,
   onFound = null, // (pad, supported) once per pad, for an on-screen note
   onPress = null, // (pad) on its first button press, when the picture is up
+  direct = false, // the app sends the input itself; only track pads for notes and rumble
   getGamepads = defaultGetGamepads,
   now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
 } = {}) {
@@ -160,6 +163,7 @@ export function createGamepadBridge({
     entry.seq = (entry.seq + 1) & 0xffff;
     entry.last = state;
     entry.sentAt = now();
+    if (direct) return true;
     return send({ type: 'gamepad', bytes: encodeGamepad(entry.slot, entry.seq, state, connected) });
   }
 
@@ -183,7 +187,7 @@ export function createGamepadBridge({
       }
       let entry = slots.get(pad.index);
       if (!entry) {
-        const slot = freeSlot();
+        const slot = direct ? pad.index : freeSlot();
         if (slot < 0) continue;
         entry = { slot, seq: 0, last: null, sentAt: -Infinity, pad };
         slots.set(pad.index, entry);
@@ -256,7 +260,7 @@ export function startGamepadBridge(options) {
     const hidden = typeof document !== 'undefined' && document.hidden;
     bridge.setEnabled(!hidden);
     bridge.poll();
-  }, GAMEPAD_POLL_MS);
+  }, options.direct ? GAMEPAD_WATCH_MS : GAMEPAD_POLL_MS);
   const stop = bridge.stop;
   bridge.stop = () => {
     clearInterval(timer);

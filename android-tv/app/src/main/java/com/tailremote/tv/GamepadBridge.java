@@ -57,17 +57,35 @@ final class GamepadBridge {
         tv = ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
     }
 
-    private volatile android.view.Display display;
+    private volatile double displayHz;
 
-    void setDisplay(android.view.Display d) {
-        display = d;
+    void setDisplayHz(double hz) {
+        displayHz = hz;
     }
 
-    /** The screen's current refresh rate; more reliable than timing frames in the WebView. */
+    /** The fastest refresh rate at the screen's own resolution; timing frames in the WebView is unreliable. */
     @JavascriptInterface
     public double displayHz() {
-        final android.view.Display d = display;
-        return d == null ? 0 : d.getRefreshRate();
+        return displayHz;
+    }
+
+    private volatile PadLink link;
+
+    /** Every change also goes straight to this link, which sends it to the PC while a stream runs. */
+    void setLink(PadLink l) {
+        link = l;
+    }
+
+    private void push(Pad pad) {
+        final PadLink l = link;
+        if (l != null) l.update(pad.index, pad.buttons, pad.axes);
+    }
+
+    /** Forgets controllers that were switched off or unplugged. */
+    void dropRemoved() {
+        synchronized (lock) {
+            dropRemovedLocked();
+        }
     }
 
     /** True on a TV; the page then uses the D-pad friendly TV layout. */
@@ -142,6 +160,7 @@ final class GamepadBridge {
             if (button >= 12 && button <= 15 && pad.dpadFromHat) return true;
             final boolean down = event.getAction() != KeyEvent.ACTION_UP;
             pad.buttons[button] = down ? 1f : 0f;
+            push(pad);
             // Select + Start (View + Menu) together opens the viewer's menu, like Back on a remote.
             final boolean combo = down && event.getRepeatCount() == 0 && (button == 8 || button == 9)
                     && pad.buttons[8] > 0f && pad.buttons[9] > 0f;
@@ -196,13 +215,17 @@ final class GamepadBridge {
                 pad.buttons[14] = hx < -0.5f ? 1f : 0f;
                 pad.buttons[15] = hx > 0.5f ? 1f : 0f;
             }
+            push(pad);
         }
         return true;
     }
 
     private void dropRemovedLocked() {
         for (int i = pads.size() - 1; i >= 0; i--) {
-            if (InputDevice.getDevice(pads.keyAt(i)) == null) pads.removeAt(i);
+            if (InputDevice.getDevice(pads.keyAt(i)) != null) continue;
+            final PadLink l = link;
+            if (l != null) l.remove(pads.valueAt(i).index);
+            pads.removeAt(i);
         }
     }
 

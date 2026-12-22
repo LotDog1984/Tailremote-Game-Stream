@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installNativeVideo } from '../web/native-video.js';
+import { createGamepadBridge } from '../web/gamepad.js';
 
 function fakeWindow() {
   const classList = () => {
@@ -104,4 +105,15 @@ test('codec support is answered for the app decoder', async () => {
   const ask = (contentType) => win.navigator.mediaCapabilities.decodingInfo({ video: { contentType, width: 2560, height: 1440, framerate: 120 } });
   assert.equal((await ask('video/H265;profile-id=1;level-id=156')).powerEfficient, true);
   assert.equal((await ask('video/mp4; codecs="av01.0.13M.10.0.110.09.16.09.0"')).supported, false);
+});
+
+test('controllers: the page stays out of the way when the app sends the input', () => {
+  const sent = [];
+  const presses = [];
+  const pad = { index: 2, id: 'Pad', connected: true, mapping: 'standard', buttons: [{ pressed: true, value: 1 }], axes: [0, 0, 0, 0] };
+  const pads = createGamepadBridge({ direct: true, send: (e) => sent.push(e), onPress: (p) => presses.push(p.id), getGamepads: () => [pad] });
+  pads.poll();
+  pads.stop();
+  assert.deepEqual(sent, []);
+  assert.deepEqual(presses, ['Pad']);
 });

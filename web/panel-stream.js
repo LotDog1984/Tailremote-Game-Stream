@@ -113,6 +113,7 @@ export function renderStreamPanel({
   save,
   codecName,
   availableFps,
+  autoFps,
   preference,
   setDataSaver,
   setBitrate,
@@ -199,7 +200,7 @@ export function renderStreamPanel({
   // rate (e.g. 60) is kept for games that are locked to it or to save bandwidth.
   const tiers = availableFps?.() || [];
   if (tiers.length > 1) {
-    const top = tiers[tiers.length - 1];
+    const top = autoFps?.() || tiers[tiers.length - 1];
     selectField(
       details,
       t('panel.frameRate'),

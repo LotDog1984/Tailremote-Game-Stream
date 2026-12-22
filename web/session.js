@@ -337,7 +337,9 @@ export function initSession({
         padOnPc: false,
       };
       const padName = (pad) => String(pad.id || 'Controller').replace(/\s*\(.*$/, '').trim() || 'Controller';
+      pc.setFrameRate?.(prefs.fps, prefs.fpsCap === prefs.fps);
       session.gamepads = startGamepadBridge({
+        direct: pc.startPads?.() === true,
         send: (event) => session.sendInput(event),
         onPress: (pad) => {
           // The "found" note can be hidden by the connecting screen, so say it again on a press.

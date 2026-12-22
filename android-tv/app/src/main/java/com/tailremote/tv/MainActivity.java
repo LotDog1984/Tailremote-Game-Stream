@@ -52,6 +52,8 @@ public final class MainActivity extends Activity {
     /** Plays the video itself on TVs; see NativeRtc. */
     private NativeRtc rtc;
     private FrameLayout stage;
+    private volatile Surface videoSurface;
+    private volatile int surfaceGeneration;
     private SurfaceView videoView;
     private int videoWidth;
     private int videoHeight;
@@ -61,15 +63,18 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        preferHighestRefreshRate();
         gamepads.setContext(this);
-        gamepads.setDisplay(getWindowManager().getDefaultDisplay());
+        applyDisplayMode(0, false);
         // Phones keep the web player, which supports pinch to zoom; TVs need the faster native one.
         rtc = new NativeRtc(this, new NativeRtc.Screen() {
             @Override
             public Surface videoSurface() {
-                final SurfaceView view = videoView;
-                return view == null ? null : view.getHolder().getSurface();
+                return videoSurface;
+            }
+
+            @Override
+            public int surfaceGeneration() {
+                return surfaceGeneration;
             }
 
             @Override
@@ -80,7 +85,16 @@ public final class MainActivity extends Activity {
                     fitVideo();
                 });
             }
+
+            @Override
+            public void frameRate(int fps, boolean exact) {
+                runOnUiThread(() -> applyDisplayMode(fps, exact));
+            }
         }, gamepads.isTv());
+        gamepads.setLink(rtc.pads());
+        final android.hardware.input.InputManager inputs =
+                (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
+        if (inputs != null) inputs.registerInputDeviceListener(deviceListener, null);
         gamepads.setListener(new GamepadBridge.Listener() {
             @Override
             public void onMenuCombo() {
@@ -289,27 +303,82 @@ public final class MainActivity extends Activity {
         else input.requestFocus();
     }
 
+    private android.view.Display.Mode homeMode;
+
+    private static boolean sameSize(android.view.Display.Mode a, android.view.Display.Mode b) {
+        return a.getPhysicalWidth() == b.getPhysicalWidth() && a.getPhysicalHeight() == b.getPhysicalHeight();
+    }
+
+    private static boolean multipleOf(android.view.Display.Mode mode, int fps) {
+        final float ratio = mode.getRefreshRate() / fps;
+        return ratio > 0.9f && Math.abs(ratio - Math.round(ratio)) < 0.02f;
+    }
+
     /**
      * TVs and phones often run the interface at 60 Hz even when the panel can do
-     * 120 or more. Ask for the fastest mode at the current resolution, so a high
-     * frame rate stream can be chosen and shown.
+     * 120 or more. Uses the fastest mode at the screen's own resolution, or one that
+     * fits the frame rate evenly. When the person picked a rate that only a lower
+     * resolution reaches (many TVs do 120 Hz only at 1080p), that mode is used.
      */
     @SuppressWarnings("deprecation")
-    private void preferHighestRefreshRate() {
+    private void applyDisplayMode(int fps, boolean exact) {
         final android.view.Display display = getWindowManager().getDefaultDisplay();
-        final android.view.Display.Mode current = display.getMode();
-        android.view.Display.Mode best = current;
+        if (homeMode == null) homeMode = display.getMode();
+        android.view.Display.Mode fastest = homeMode;
+        android.view.Display.Mode even = null;
+        android.view.Display.Mode smaller = null;
         for (android.view.Display.Mode mode : display.getSupportedModes()) {
-            if (mode.getPhysicalWidth() == current.getPhysicalWidth()
-                    && mode.getPhysicalHeight() == current.getPhysicalHeight()
-                    && mode.getRefreshRate() > best.getRefreshRate()) {
-                best = mode;
+            if (sameSize(mode, homeMode)) {
+                if (mode.getRefreshRate() > fastest.getRefreshRate()) fastest = mode;
+                if (fps > 0 && multipleOf(mode, fps)
+                        && (even == null || mode.getRefreshRate() > even.getRefreshRate())) even = mode;
+            } else if (fps > 0 && mode.getRefreshRate() + 1 >= fps) {
+                final long area = (long) mode.getPhysicalWidth() * mode.getPhysicalHeight();
+                final long best = smaller == null ? 0 : (long) smaller.getPhysicalWidth() * smaller.getPhysicalHeight();
+                if (area > best || (area == best && mode.getRefreshRate() < smaller.getRefreshRate())) smaller = mode;
             }
         }
-        if (best.getModeId() == current.getModeId()) return;
+        gamepads.setDisplayHz(fastest.getRefreshRate());
+        android.view.Display.Mode chosen = even != null ? even : fastest;
+        if (exact && fps > fastest.getRefreshRate() + 1 && smaller != null) chosen = smaller;
         final WindowManager.LayoutParams params = getWindow().getAttributes();
-        params.preferredDisplayModeId = best.getModeId();
+        if (params.preferredDisplayModeId == chosen.getModeId()) return;
+        params.preferredDisplayModeId = chosen.getModeId();
         getWindow().setAttributes(params);
+    }
+
+    private final android.hardware.input.InputManager.InputDeviceListener deviceListener =
+            new android.hardware.input.InputManager.InputDeviceListener() {
+                @Override
+                public void onInputDeviceAdded(int id) {
+                }
+
+                @Override
+                public void onInputDeviceRemoved(int id) {
+                    gamepads.dropRemoved();
+                }
+
+                @Override
+                public void onInputDeviceChanged(int id) {
+                }
+            };
+
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
+
+    /** Keeps Wi-Fi from dozing between packets while the app is on screen. */
+    @SuppressWarnings("deprecation")
+    private void holdWifi(boolean hold) {
+        if (wifiLock == null) {
+            final android.net.wifi.WifiManager wifi =
+                    (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            if (wifi == null) return;
+            wifiLock = wifi.createWifiLock(Build.VERSION.SDK_INT >= 29
+                    ? android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    : android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "tailremote:stream");
+            wifiLock.setReferenceCounted(false);
+        }
+        if (hold) wifiLock.acquire();
+        else wifiLock.release();
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -393,6 +462,22 @@ public final class MainActivity extends Activity {
             stage = new FrameLayout(this);
             stage.setBackgroundColor(Color.BLACK);
             videoView = new SurfaceView(this);
+            videoView.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+                @Override
+                public void surfaceCreated(android.view.SurfaceHolder holder) {
+                    surfaceGeneration++;
+                    videoSurface = holder.getSurface();
+                }
+
+                @Override
+                public void surfaceChanged(android.view.SurfaceHolder holder, int format, int width, int height) {
+                }
+
+                @Override
+                public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+                    if (videoSurface == holder.getSurface()) videoSurface = null;
+                }
+            });
             videoWidth = 0;
             videoHeight = 0;
             stage.addView(videoView, new FrameLayout.LayoutParams(
@@ -408,6 +493,10 @@ public final class MainActivity extends Activity {
         }
         enterImmersive();
         web.requestFocus();
+        // Sticks and triggers arrive as they move, not grouped once per screen refresh.
+        if (Build.VERSION.SDK_INT >= 30) {
+            web.requestUnbufferedDispatch(android.view.InputDevice.SOURCE_CLASS_JOYSTICK);
+        }
         web.loadUrl(url);
         final WebView started = web;
         started.postDelayed(() -> {
@@ -538,6 +627,7 @@ public final class MainActivity extends Activity {
         web = null;
         stage = null;
         videoView = null;
+        videoSurface = null;
     }
 
     @SuppressWarnings("deprecation")
@@ -610,17 +700,22 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        holdWifi(true);
         if (rtc != null) rtc.setBackground(false);
     }
 
     @Override
     protected void onStop() {
         super.onStop();
+        holdWifi(false);
         if (rtc != null) rtc.setBackground(true);
     }
 
     @Override
     protected void onDestroy() {
+        final android.hardware.input.InputManager inputs =
+                (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
+        if (inputs != null) inputs.unregisterInputDeviceListener(deviceListener);
         destroyWeb();
         super.onDestroy();
     }

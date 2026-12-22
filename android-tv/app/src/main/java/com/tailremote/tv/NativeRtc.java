@@ -51,7 +51,12 @@ final class NativeRtc implements SurfaceDecoder.Output {
     interface Screen {
         Surface videoSurface();
 
+        int surfaceGeneration();
+
         void videoSize(int width, int height);
+
+        /** Picks a display mode for this frame rate; exact = the person chose the rate. */
+        void frameRate(int fps, boolean exact);
     }
 
     private final Context context;
@@ -71,10 +76,32 @@ final class NativeRtc implements SurfaceDecoder.Output {
     private volatile boolean background;
     private volatile boolean firstFrameSent;
 
+    /** The channel controllers use. Guarded by padLock, never taken on a WebRTC thread. */
+    private final Object padLock = new Object();
+    private DataChannel padChannel;
+    private volatile boolean padsRequested;
+    private volatile boolean padChannelOpen;
+    private final PadLink pads = new PadLink(this::sendPad);
+
     NativeRtc(Context context, Screen screen, boolean enabled) {
         this.context = context.getApplicationContext();
         this.screen = screen;
         this.enabled = enabled;
+    }
+
+    PadLink pads() {
+        return pads;
+    }
+
+    private void sendPad(byte[] packet) {
+        synchronized (padLock) {
+            if (padChannel == null || !padChannelOpen) return;
+            padChannel.send(new DataChannel.Buffer(ByteBuffer.wrap(packet), true));
+        }
+    }
+
+    private void updatePads() {
+        pads.setOpen(padsRequested && padChannelOpen && !background);
     }
 
     void attach(WebView view) {
@@ -106,6 +133,11 @@ final class NativeRtc implements SurfaceDecoder.Output {
     @Override
     public Surface surface() {
         return screen.videoSurface();
+    }
+
+    @Override
+    public int surfaceGeneration() {
+        return screen.surfaceGeneration();
     }
 
     @Override
@@ -189,6 +221,11 @@ final class NativeRtc implements SurfaceDecoder.Output {
         final DataChannel channel = pc.createDataChannel(label, init);
         if (channel == null) return;
         channels.put(label, channel);
+        if (label.equals("mouse")) {
+            synchronized (padLock) {
+                padChannel = channel;
+            }
+        }
         channel.registerObserver(new DataChannel.Observer() {
             @Override
             public void onBufferedAmountChange(long previous) {
@@ -198,7 +235,12 @@ final class NativeRtc implements SurfaceDecoder.Output {
 
             @Override
             public void onStateChange() {
-                emit(event("channel-state", id, "label", label, "state", channel.state().name().toLowerCase()));
+                final DataChannel.State state = channel.state();
+                if (label.equals("mouse")) {
+                    padChannelOpen = state == DataChannel.State.OPEN;
+                    updatePads();
+                }
+                emit(event("channel-state", id, "label", label, "state", state.name().toLowerCase()));
             }
 
             @Override
@@ -297,6 +339,23 @@ final class NativeRtc implements SurfaceDecoder.Output {
         });
     }
 
+    /**
+     * From here on the app sends controller input for this connection itself; the
+     * page only shows notes about it. Older pages never call this and keep sending.
+     */
+    @JavascriptInterface
+    public synchronized boolean startPads(int id) {
+        if (pc == null || id != pcId) return false;
+        padsRequested = true;
+        updatePads();
+        return true;
+    }
+
+    @JavascriptInterface
+    public void setFrameRate(int fps, boolean exact) {
+        screen.frameRate(fps, exact);
+    }
+
     @JavascriptInterface
     public synchronized void setMuted(boolean value) {
         muted = value;
@@ -312,6 +371,7 @@ final class NativeRtc implements SurfaceDecoder.Output {
     synchronized void setBackground(boolean value) {
         background = value;
         if (audioTrack != null) audioTrack.setVolume(muted || background ? 0 : 1);
+        updatePads();
     }
 
     synchronized void closeAll() {
@@ -325,6 +385,12 @@ final class NativeRtc implements SurfaceDecoder.Output {
         video = null;
         audio = null;
         audioTrack = null;
+        padsRequested = false;
+        padChannelOpen = false;
+        updatePads();
+        synchronized (padLock) {
+            padChannel = null;
+        }
         for (DataChannel channel : channels.values()) {
             channel.unregisterObserver();
             channel.close();
