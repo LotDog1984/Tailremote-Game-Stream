@@ -41,6 +41,9 @@ final class SurfaceDecoder implements VideoDecoder {
         void videoSize(int width, int height);
 
         void frameShown();
+
+        /** A frame reached the screen this long after it was handed to the decoder. */
+        void frameDelay(double milliseconds);
     }
 
     private final String codecName;
@@ -48,6 +51,8 @@ final class SurfaceDecoder implements VideoDecoder {
     private final Output output;
     private final LinkedBlockingDeque<Integer> freeInputs = new LinkedBlockingDeque<>();
     private final ConcurrentHashMap<Long, Long> pending = new ConcurrentHashMap<>();
+    /** When each frame arrived, until it is on screen. */
+    private final ConcurrentHashMap<Long, Long> arrivals = new ConcurrentHashMap<>();
 
     private volatile Callback callback;
     private volatile MediaCodec codec;
@@ -117,6 +122,8 @@ final class SurfaceDecoder implements VideoDecoder {
             final long ptsUs = image.captureTimeNs / 1000;
             if (pending.size() > 64) pending.clear();
             pending.put(ptsUs, image.captureTimeNs);
+            if (arrivals.size() > 256) arrivals.clear();
+            arrivals.put(ptsUs, System.nanoTime());
             codec.queueInputBuffer(index, 0, size, ptsUs, keyFrame ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
             return VideoCodecStatus.OK;
         } catch (InterruptedException e) {
@@ -154,6 +161,10 @@ final class SurfaceDecoder implements VideoDecoder {
                 thread = new HandlerThread("tailremote-decoder");
                 thread.start();
                 codec.setCallback(codecCallback(), new Handler(thread.getLooper()));
+                codec.setOnFrameRenderedListener((mc, ptsUs, shownNs) -> {
+                    final Long arrived = arrivals.remove(ptsUs);
+                    if (arrived != null) output.frameDelay((shownNs - arrived) / 1e6);
+                }, new Handler(thread.getLooper()));
                 codec.configure(format(lowLatency), surface, null, 0);
                 codec.start();
                 boundSurface = surface;
@@ -178,7 +189,10 @@ final class SurfaceDecoder implements VideoDecoder {
             public void onOutputBufferAvailable(MediaCodec mc, int index, MediaCodec.BufferInfo info) {
                 if (mc != codec) return;
                 try {
-                    mc.releaseOutputBuffer(index, info.size > 0);
+                    // "Due now": the screen then skips to the newest finished frame. Without a time
+                    // Android shows every frame in turn, so any hiccup stays as lasting delay.
+                    if (info.size > 0) mc.releaseOutputBuffer(index, System.nanoTime());
+                    else mc.releaseOutputBuffer(index, false);
                 } catch (IllegalStateException e) {
                     return;
                 }
@@ -238,6 +252,7 @@ final class SurfaceDecoder implements VideoDecoder {
         }
         freeInputs.clear();
         pending.clear();
+        arrivals.clear();
     }
 
     @Override

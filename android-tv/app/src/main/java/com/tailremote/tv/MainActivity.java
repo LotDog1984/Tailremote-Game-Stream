@@ -87,6 +87,12 @@ public final class MainActivity extends Activity {
             }
 
             @Override
+            @SuppressWarnings("deprecation")
+            public float refreshRate() {
+                return getWindowManager().getDefaultDisplay().getRefreshRate();
+            }
+
+            @Override
             public void frameRate(int fps, boolean exact) {
                 runOnUiThread(() -> applyDisplayMode(fps, exact));
             }

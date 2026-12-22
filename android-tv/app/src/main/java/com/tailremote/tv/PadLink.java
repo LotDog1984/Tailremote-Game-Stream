@@ -34,6 +34,24 @@ final class PadLink {
     private final byte[][] state = new byte[SLOTS][];
     private final int[] sequence = new int[SLOTS];
     private boolean open;
+    private long delayTotal;
+    private int delayCount;
+    private double lastDelay = -1;
+
+    /** Changes not sent yet, oldest first; stick movement waiting behind another is merged. */
+    private final java.util.ArrayDeque<Change> waiting = new java.util.ArrayDeque<>();
+
+    private static final class Change {
+        final int slot;
+        byte[] packet;
+        final long time;
+
+        Change(int slot, byte[] packet, long time) {
+            this.slot = slot;
+            this.packet = packet;
+            this.time = time;
+        }
+    }
     private final Runnable[] repeat = new Runnable[SLOTS];
 
     PadLink(Sender sender) {
@@ -63,16 +81,50 @@ final class PadLink {
         });
     }
 
-    void update(int slot, float[] buttons, float[] axes) {
+    /** time: when the input happened (uptime milliseconds). */
+    void update(int slot, float[] buttons, float[] axes, long time) {
         if (slot < 0 || slot >= SLOTS) return;
         final byte[] next = encode(slot, buttons, axes);
-        handler.post(() -> {
-            if (java.util.Arrays.equals(state[slot], next)) return;
-            state[slot] = next;
+        synchronized (waiting) {
+            final Change last = waiting.peekLast();
+            if (last != null && last.slot == slot && last.packet[5] == next[5] && last.packet[6] == next[6]) {
+                last.packet = next;
+                return;
+            }
+            waiting.add(new Change(slot, next, time));
+        }
+        handler.post(this::sendWaiting);
+    }
+
+    private void sendWaiting() {
+        for (;;) {
+            final Change change;
+            synchronized (waiting) {
+                change = waiting.poll();
+            }
+            if (change == null) return;
+            final int slot = change.slot;
+            if (java.util.Arrays.equals(state[slot], change.packet)) continue;
+            state[slot] = change.packet;
             send(slot);
             handler.removeCallbacks(repeat[slot]);
             handler.postDelayed(repeat[slot], REPEAT_MS);
-        });
+            if (!open) continue;
+            synchronized (waiting) {
+                delayTotal += Math.max(0, android.os.SystemClock.uptimeMillis() - change.time);
+                delayCount++;
+            }
+        }
+    }
+
+    /** Average milliseconds from input to sent since the last call (or the last known), -1 before any input. */
+    double takeDelay() {
+        synchronized (waiting) {
+            if (delayCount > 0) lastDelay = (double) delayTotal / delayCount;
+            delayTotal = 0;
+            delayCount = 0;
+            return lastDelay;
+        }
     }
 
     void remove(int slot) {

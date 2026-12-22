@@ -230,6 +230,7 @@ export function renderStreamPanel({
   }
   const sender = reading('Host Encoder');
   const receiver = reading(window.__tailremoteNativeVideo ? 'TV Decoder' : 'Browser Decoder');
+  const device = window.__tailremoteNativeVideo ? reading('TV Delay') : null;
   const network = reading('Connection');
   const relayFixRow = el('dd', null, 'relay-fix-row');
   relayFixRow.hidden = true;
@@ -379,6 +380,18 @@ export function renderStreamPanel({
       ),
       Number.isFinite(inbound.framesDropped) && `dropped ${inbound.framesDropped}`,
     );
+    if (device) {
+      const own = report.get('tailremote-device');
+      const frames = inbound.jitterBufferEmittedCount - (previousReceiver?.jitterBufferEmittedCount ?? 0);
+      const waited = (inbound.jitterBufferDelay - (previousReceiver?.jitterBufferDelay ?? 0)) * 1000;
+      const ms = (value, label) => Number.isFinite(value) && `${label} ${value.toFixed(value < 10 ? 1 : 0)} ms`;
+      device.textContent = join(
+        frames > 0 && ms(waited / frames, 'buffer'),
+        ms(own?.toScreenMs, 'decode to screen'),
+        ms(own?.controllerMs, 'controller'),
+        own?.screenHz && `TV at ${own.screenHz} Hz`,
+      );
+    }
     lastRttText = Number.isFinite(pair?.currentRoundTripTime)
       ? `${Math.round(pair.currentRoundTripTime * 1000)} ms RTT`
       : '';

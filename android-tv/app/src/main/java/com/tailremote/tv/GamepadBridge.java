@@ -76,9 +76,9 @@ final class GamepadBridge {
         link = l;
     }
 
-    private void push(Pad pad) {
+    private void push(Pad pad, long time) {
         final PadLink l = link;
-        if (l != null) l.update(pad.index, pad.buttons, pad.axes);
+        if (l != null) l.update(pad.index, pad.buttons, pad.axes, time);
     }
 
     /** Forgets controllers that were switched off or unplugged. */
@@ -160,7 +160,7 @@ final class GamepadBridge {
             if (button >= 12 && button <= 15 && pad.dpadFromHat) return true;
             final boolean down = event.getAction() != KeyEvent.ACTION_UP;
             pad.buttons[button] = down ? 1f : 0f;
-            push(pad);
+            push(pad, event.getEventTime());
             // Select + Start (View + Menu) together opens the viewer's menu, like Back on a remote.
             final boolean combo = down && event.getRepeatCount() == 0 && (button == 8 || button == 9)
                     && pad.buttons[8] > 0f && pad.buttons[9] > 0f;
@@ -215,7 +215,7 @@ final class GamepadBridge {
                 pad.buttons[14] = hx < -0.5f ? 1f : 0f;
                 pad.buttons[15] = hx > 0.5f ? 1f : 0f;
             }
-            push(pad);
+            push(pad, event.getEventTime());
         }
         return true;
     }

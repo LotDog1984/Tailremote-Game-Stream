@@ -57,6 +57,8 @@ final class NativeRtc implements SurfaceDecoder.Output {
 
         /** Picks a display mode for this frame rate; exact = the person chose the rate. */
         void frameRate(int fps, boolean exact);
+
+        float refreshRate();
     }
 
     private final Context context;
@@ -69,6 +71,7 @@ final class NativeRtc implements SurfaceDecoder.Output {
     private PeerConnection pc;
     private int pcId = -1;
     private final Map<String, DataChannel> channels = new HashMap<>();
+    private final java.util.Set<String> pageSent = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private RtpTransceiver video;
     private RtpTransceiver audio;
     private volatile AudioTrack audioTrack;
@@ -111,10 +114,14 @@ final class NativeRtc implements SurfaceDecoder.Output {
     private PeerConnectionFactory factory() {
         if (factory != null) return factory;
         PeerConnectionFactory.initialize(
-                PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions());
+                PeerConnectionFactory.InitializationOptions.builder(context)
+                        // Decode frames as they arrive; the default waits 8 ms between them, too long above 120 fps.
+                        .setFieldTrials("WebRTC-ZeroPlayoutDelay/min_pacing:0ms,max_decode_queue_size:2/")
+                        .createInitializationOptions());
         // Play as game/media sound, in stereo (the default is the phone-call path).
         final AudioDeviceModule adm = JavaAudioDeviceModule.builder(context)
                 .setUseStereoOutput(true)
+                .setUseLowLatency(true)
                 .setAudioAttributes(new AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
@@ -151,6 +158,35 @@ final class NativeRtc implements SurfaceDecoder.Output {
         if (firstFrameSent) return;
         firstFrameSent = true;
         emit(event("first-frame", pcId));
+    }
+
+    private double delayTotal;
+    private int delayCount;
+    private double lastDelay = -1;
+    private final Object delayLock = new Object();
+
+    @Override
+    public void frameDelay(double milliseconds) {
+        if (milliseconds < 0 || milliseconds > 10000) return;
+        synchronized (delayLock) {
+            delayTotal += milliseconds;
+            delayCount++;
+        }
+    }
+
+    /** What this device adds: averages since the last call, or the last known ones. */
+    private JSONObject delays() throws JSONException {
+        final JSONObject o = new JSONObject().put("id", "tailremote-device").put("type", "tailremote-device")
+                .put("screenHz", Math.round(screen.refreshRate()));
+        synchronized (delayLock) {
+            if (delayCount > 0) lastDelay = delayTotal / delayCount;
+            if (lastDelay >= 0) o.put("toScreenMs", lastDelay);
+            delayTotal = 0;
+            delayCount = 0;
+        }
+        final double pad = pads.takeDelay();
+        if (pad >= 0) o.put("controllerMs", pad);
+        return o;
     }
 
     // ---- Page API (window.TailRemoteRtc) ----
@@ -221,6 +257,7 @@ final class NativeRtc implements SurfaceDecoder.Output {
         final DataChannel channel = pc.createDataChannel(label, init);
         if (channel == null) return;
         channels.put(label, channel);
+        pageSent.remove(label);
         if (label.equals("mouse")) {
             synchronized (padLock) {
                 padChannel = channel;
@@ -229,8 +266,14 @@ final class NativeRtc implements SurfaceDecoder.Output {
         channel.registerObserver(new DataChannel.Observer() {
             @Override
             public void onBufferedAmountChange(long previous) {
+                // Only when the page itself sent something: controller packets go out hundreds of
+                // times a second, and telling the page about each one would clog the thread that
+                // delivers the controller's own events.
+                if (!pageSent.contains(label)) return;
                 final long now = channel.bufferedAmount();
-                if (now == 0 && previous > 0) emit(event("channel-drained", id, "label", label));
+                if (now != 0) return;
+                pageSent.remove(label);
+                if (previous > 0) emit(event("channel-drained", id, "label", label));
             }
 
             @Override
@@ -307,6 +350,7 @@ final class NativeRtc implements SurfaceDecoder.Output {
         final DataChannel channel = id == pcId ? channels.get(label) : null;
         if (channel == null || channel.state() != DataChannel.State.OPEN) return false;
         final byte[] bytes = binary ? Base64.decode(data, Base64.NO_WRAP) : data.getBytes(StandardCharsets.UTF_8);
+        pageSent.add(label);
         return channel.send(new DataChannel.Buffer(ByteBuffer.wrap(bytes), binary));
     }
 
@@ -332,6 +376,7 @@ final class NativeRtc implements SurfaceDecoder.Output {
                     o.put("type", stats.getType());
                     out.put(o);
                 }
+                out.put(delays());
                 emit(event("result", id, "request", request, "ok", true, "stats", out));
             } catch (JSONException e) {
                 fail(id, request, String.valueOf(e.getMessage()));
