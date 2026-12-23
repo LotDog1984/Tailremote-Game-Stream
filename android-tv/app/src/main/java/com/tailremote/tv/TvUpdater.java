@@ -44,7 +44,16 @@ final class TvUpdater {
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean busy;
+    /** Busy with the check itself, before anything is offered or downloaded. */
+    private volatile boolean checking;
+    /** Shows how a check that the person asked for went. */
+    private Progress progress;
     private long askedMs;
+
+    interface Progress {
+        /** Called on the main thread with the text to show. */
+        void show(int text);
+    }
 
     TvUpdater(Activity activity) {
         this.activity = activity;
@@ -54,7 +63,32 @@ final class TvUpdater {
     void checkAsync() {
         // After "Later", leave the person alone for a while.
         if (busy || (askedMs != 0 && SystemClock.elapsedRealtime() - askedMs < 6 * 3600_000L)) return;
+        check();
+    }
+
+    /** The person asked: checks right away, also after "Later", and always says how it went. */
+    void checkNow(Progress progress) {
+        if (busy && !checking) {
+            // Already offering or downloading one.
+            Toast.makeText(activity, R.string.update_downloading, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        this.progress = progress;
+        progress.show(R.string.update_checking);
+        if (!busy) check();
+    }
+
+    private void done(int text) {
+        main.post(() -> {
+            final Progress p = progress;
+            progress = null;
+            if (p != null) p.show(text);
+        });
+    }
+
+    private void check() {
         busy = true;
+        checking = true;
         new Thread(() -> {
             try {
                 final JSONObject manifest = new JSONObject(new String(get(MANIFEST_URL, 256 * 1024), "UTF-8"));
@@ -65,11 +99,16 @@ final class TvUpdater {
                 final String sha = tv.getString("sha256").toLowerCase(Locale.ROOT);
                 if (remoteCode <= installedVersionCode() || !url.startsWith(URL_PREFIX) || !sha.matches("[0-9a-f]{64}")) {
                     busy = false;
+                    done(R.string.update_none);
                     return;
                 }
+                done(R.string.update_title);
                 main.post(() -> ask(version, url, sha));
             } catch (Exception e) {
                 busy = false; // offline or no release yet: try again next launch
+                done(R.string.update_unreachable);
+            } finally {
+                checking = false;
             }
         }, "tv-update-check").start();
     }

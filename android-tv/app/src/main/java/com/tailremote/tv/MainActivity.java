@@ -473,6 +473,15 @@ public final class MainActivity extends Activity {
             submit.run();
             return true;
         });
+
+        final Button update = tvButton(getString(R.string.update_check, updater.installedVersion()));
+        update.setGravity(Gravity.CENTER);
+        update.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        update.setOnClickListener(v -> {
+            userMovedOnSetup = true;
+            updater.checkNow(update::setText);
+        });
+        root.addView(update, rowParams());
         setContentView(scroll);
         showPcs();
         discovery = new HostDiscovery(this, pc -> {
