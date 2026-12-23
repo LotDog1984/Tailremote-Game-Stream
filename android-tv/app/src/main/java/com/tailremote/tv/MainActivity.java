@@ -356,6 +356,7 @@ public final class MainActivity extends Activity {
         final LinearLayout ways = new LinearLayout(this);
         // Side by side on a TV, below each other on a phone.
         final boolean tv = gamepads.isTv();
+        ways.setClipChildren(false);
         ways.setOrientation(tv ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         for (boolean tailscale : new boolean[]{false, true}) {
             final WayButton button = new WayButton(tailscale);
@@ -401,20 +402,25 @@ public final class MainActivity extends Activity {
         int padX = gamepads.isTv() ? dp(64) : dp(20);
         int padY = gamepads.isTv() ? dp(40) : dp(20);
         root.setPadding(padX, padY, padX, padY);
+        // Room for the highlighted button, which is drawn a little larger.
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
         scroll.addView(root);
 
         TextView title = new TextView(this);
         title.setText(R.string.setup_title);
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
-        root.addView(title);
+        root.addView(title, rowParams());
 
         userMovedOnSetup = false;
         reachable.clear();
         pcList = new LinearLayout(this);
         pcList.setOrientation(LinearLayout.VERTICAL);
         pcList.setPadding(0, dp(12), 0, 0);
-        root.addView(pcList);
+        pcList.setClipChildren(false);
+        pcList.setClipToPadding(false);
+        root.addView(pcList, rowParams());
         setupHint = new TextView(this);
         setupHint.setTextColor(Color.rgb(203, 213, 225));
         setupHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
@@ -429,7 +435,8 @@ public final class MainActivity extends Activity {
         final LinearLayout manual = new LinearLayout(this);
         manual.setOrientation(LinearLayout.VERTICAL);
         manual.setVisibility(View.GONE);
-        root.addView(manual);
+        manual.setClipChildren(false);
+        root.addView(manual, rowParams());
         TextView hint = new TextView(this);
         hint.setText(R.string.setup_hint);
         hint.setTextColor(Color.rgb(203, 213, 225));
