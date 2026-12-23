@@ -395,11 +395,12 @@ def run_app_picker_check(cdp: Any, session_id: str, base_url: str, race_hooks: d
               const ev = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
               document.activeElement.dispatchEvent(ev);
               const tiles = [...document.querySelectorAll('#appGrid .appTile')];
-              return { focused: tiles.indexOf(document.activeElement), prevented: ev.defaultPrevented, open: !picker.hidden };
+              return { focused: tiles.indexOf(document.activeElement), prevented: ev.defaultPrevented, open: !picker.hidden,
+                       back: !document.getElementById('appBackButton').hidden };
             })()""",
             session_id,
         )
-        if moved != {"focused": 0, "prevented": True, "open": True}:
+        if moved != {"focused": 0, "prevented": True, "open": True, "back": False}:
             raise RuntimeError(f"Arrow key did not move the app selection: {moved!r}")
         cdp.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))", session_id)
         done_js = """(() => {
@@ -447,13 +448,18 @@ def run_tv_menu_check(cdp: Any, session_id: str, base_url: str, wait_until: Any)
               window.tailremoteTv.menu();
               const reopened = !menu.hidden;
               const closed = window.tailremoteTv.back() && menu.hidden;
-              return { handled, buttons, first, second, changeHost, closedByAction, reopened, closed };
+              window.__changeHost = false;
+              const appBack = document.getElementById('appBackButton');
+              const appBackShown = !appBack.hidden;
+              appBack.click();
+              return { handled, buttons, first, second, changeHost, closedByAction, reopened, closed,
+                       appBack: appBackShown && window.__changeHost === true };
             })()""",
             session_id,
         )
         expected_buttons = ["resume", "settings", "disconnect", "host"]
         if not (res and res["handled"] and res["buttons"] in (expected_buttons, ["resume", "disconnect", "host"]) and res["first"] == "resume"
-                and res["second"] == res["buttons"][1] and res["changeHost"] and res["closedByAction"] and res["reopened"] and res["closed"]):
+                and res["second"] == res["buttons"][1] and res["changeHost"] and res["closedByAction"] and res["reopened"] and res["closed"] and res["appBack"]):
             raise RuntimeError(f"Unexpected TV menu behaviour: {res!r}")
     finally:
         cdp.call("Page.removeScriptToEvaluateOnNewDocument", {"identifier": script}, session_id=session_id)

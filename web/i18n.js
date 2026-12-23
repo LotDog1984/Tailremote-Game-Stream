@@ -49,6 +49,7 @@ const EN_DICT = {
   "tv.changePc": "Change PC",
   "tv.disconnected": "Disconnected",
   "apps.title": "{name}",
+  "apps.back": "Back to connections",
   "apps.desktop": "Desktop",
   "apps.running": "Running",
   "apps.starting": "Starting {name}…",

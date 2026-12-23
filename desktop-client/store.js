@@ -1,19 +1,20 @@
 'use strict';
-// Small JSON settings file in the app's user data folder: recent PCs and the
+// Small JSON settings file in the app's user data folder: known PCs and the
 // update the user chose to skip.
 const fs = require('fs');
 const path = require('path');
 
-const MAX_RECENT = 8;
+const { mergePc, pcsFromRecent } = require('./pcs');
 
 function createStore(dir) {
   const file = path.join(dir, 'settings.json');
-  let data = { recent: [] };
+  let data = {};
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (parsed && typeof parsed === 'object') data = { ...data, ...parsed };
+    if (parsed && typeof parsed === 'object') data = parsed;
   } catch {}
-  if (!Array.isArray(data.recent)) data.recent = [];
+  if (!Array.isArray(data.pcs)) data.pcs = pcsFromRecent(Array.isArray(data.recent) ? data.recent : []);
+  delete data.recent;
 
   function save() {
     try {
@@ -24,13 +25,11 @@ function createStore(dir) {
   }
 
   return {
-    recent: () => data.recent.slice(),
-    addRecent(url, name) {
-      data.recent = [{ url, name: name || url }, ...data.recent.filter((r) => r && r.url !== url)].slice(0, MAX_RECENT);
-      save();
-    },
-    removeRecent(url) {
-      data.recent = data.recent.filter((r) => r && r.url !== url);
+    pcs: () => data.pcs.slice(),
+    addPc(pc, options) {
+      const next = mergePc(data.pcs, pc, options);
+      if (JSON.stringify(next) === JSON.stringify(data.pcs)) return;
+      data.pcs = next;
       save();
     },
     get: (key) => data[key],
@@ -57,4 +56,4 @@ function normalizeHostUrl(input) {
   return url.toString();
 }
 
-module.exports = { createStore, normalizeHostUrl, MAX_RECENT };
+module.exports = { createStore, normalizeHostUrl };

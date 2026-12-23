@@ -33,6 +33,7 @@
       "native-pads.js",
       "updater.js",
       "discovery.js",
+      "pcs.js",
       "store.js",
       "home/**",
       "package.json"

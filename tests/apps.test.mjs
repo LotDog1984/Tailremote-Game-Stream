@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPadNavigator, gridMove } from '../web/apps.js';
+import { connectionScreen, createPadNavigator, gridMove } from '../web/apps.js';
 
 test('gridMove walks a 4-column grid of 6 tiles', () => {
   assert.equal(gridMove(0, 'ArrowRight', 6, 4), 1);
@@ -47,4 +47,15 @@ test('createPadNavigator maps a controller to keys, ignores a held button on ope
   clock = 5000;
   poll();
   assert.deepEqual(keys.slice(3), ['ArrowDown', 'Enter'], 'Enter does not repeat');
+});
+
+test('the Back button exists only in the apps, which have a connection screen', () => {
+  assert.equal(connectionScreen({}), null, 'plain browser');
+  assert.equal(connectionScreen({ TailRemoteAndroid: {}, tailremoteDesktop: {} }), null, 'older app without changeHost');
+  for (const name of ['TailRemoteAndroid', 'tailremoteDesktop']) {
+    let left = 0;
+    const back = connectionScreen({ [name]: { changeHost() { left++; } } });
+    back();
+    assert.equal(left, 1, name);
+  }
 });

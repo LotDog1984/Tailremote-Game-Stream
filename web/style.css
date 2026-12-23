@@ -2161,6 +2161,36 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
   color: var(--faint);
   font-size: clamp(14px, 1.2vw, 18px);
 }
+#appBackButton {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: clamp(14px, 1.2vw, 18px);
+  cursor: pointer;
+  outline: none;
+}
+#appBackButton[hidden] {
+  display: none;
+}
+#appBackButton .icon {
+  width: 1.1em;
+  height: 1.1em;
+}
+#appBackButton:hover {
+  border-color: var(--line-strong);
+}
+#appBackButton:focus,
+#appBackButton:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
 #appQuitButton {
   align-self: flex-start;
   padding: 12px 22px;

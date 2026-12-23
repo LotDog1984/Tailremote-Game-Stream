@@ -48,14 +48,15 @@ signed with the same key, so if you switch keys, uninstall the app once.
 Everything works with the TV remote (D-pad, OK, Back); no mouse or keyboard
 is needed.
 
-- **Pick your PC.** The first screen lists TailRemote PCs found on the home
-  network (the PC needs LAN / VPN mode or Tailscale turned on), then recent
-  PCs. Highlight one and press OK. You can still type an address:
-  - Tailscale: `https://<pc-name>.<tailnet>.ts.net:7453` (the TV must be signed
-    in to Tailscale; the Tailscale Android TV app works on Google TV).
-  - LAN / VPN mode: the `http://<pc-ip>:7454/t/<code>` link shown in TailRemote
-    on the PC. A PC found on the network without the code asks for the
-    passcode once.
+- **Connect.** Each PC has two buttons, **Local Network** and **Tailscale**. A
+  green light means the PC can be reached that way right now; highlight one and
+  press OK. The app finds PCs on the home network by itself (the PC needs LAN
+  mode or Tailscale turned on) and remembers them.
+  - Tailscale needs the Tailscale app on the TV, signed in to the same account
+    as the PC.
+  - Local Network asks for the PC's passcode once.
+  - For a PC the app has never seen at home, choose **PC not listed?** and type
+    the address from **Games & settings → Connect** on the PC once.
 - **Pick an app.** If apps are set up on the PC (Games & settings on the PC), the app
   list opens: Desktop first, then your games. Move with the D-pad (or a
   controller's D-pad / stick), press OK (or A). When the game closes, you are
@@ -65,7 +66,8 @@ is needed.
   (codec, frame rate, bitrate, HDR, Game mode), Disconnect, Change PC. On a
   controller, press **Select + Start** (View + Menu) together for the same
   menu. Back again closes the menu.
-- On the app list, press Back twice to change PC.
+- On the app list, choose **Back to connections** at the top (or press Back twice) to
+  return to the connection screen.
 - Pair controllers with the TV as usual. Up to four are forwarded, with rumble.
 - Xbox-style controllers on a cable or USB dongle: Android asks whether the app may
   use the controller. Press **Allow** and the app reads it directly, which gives

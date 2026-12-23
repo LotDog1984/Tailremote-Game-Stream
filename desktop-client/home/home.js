@@ -2,44 +2,68 @@
 const api = window.tailremoteDesktop;
 const $ = (id) => document.getElementById(id);
 
-function hostRow(host, { forget } = {}) {
-  const li = document.createElement('li');
+const WAYS = [
+  { kind: 'lan', label: 'Local Network' },
+  { kind: 'tailscale', label: 'Tailscale' },
+];
+const OFF_HINT = {
+  lan: 'The PC doesn’t answer on this network. Check that it is on and that LAN mode is on (Games & settings → Connect on the PC).',
+  tailscale: 'Tailscale isn’t connected. Open Tailscale on this computer and on the PC, signed in to the same account.',
+};
+const SEARCHING = 'Looking for your PC… Check that it is on and that Tailremote Game Stream is running there.';
+
+let busy = false;
+
+function wayButton(pc, { kind, label }) {
+  const on = pc?.[kind];
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'host';
-  const name = document.createElement('span');
-  name.textContent = host.name || host.url;
-  const url = document.createElement('span');
-  url.className = 'url';
-  url.textContent = host.url.replace(/\/t\/[^/?#]+/, '/t/…');
-  b.append(name, url);
-  b.addEventListener('click', () => connect(host.url, host.name));
-  li.append(b);
-  if (forget) {
-    const x = document.createElement('button');
-    x.type = 'button';
-    x.className = 'forget';
-    x.textContent = 'Forget';
-    x.title = 'Remove from Recent';
-    x.addEventListener('click', async () => renderRecent(await api.forget(host.url)));
-    li.append(x);
+  b.className = 'way';
+  b.dataset.key = `${kind} ${pc?.name || ''}`;
+  b.disabled = !pc;
+  const light = document.createElement('span');
+  light.className = on ? 'light on' : 'light';
+  const text = document.createElement('span');
+  const state = document.createElement('small');
+  state.textContent = on ? 'Available' : on === null ? 'Checking…' : 'Not available';
+  text.append(label, state);
+  b.append(light, text);
+  b.addEventListener('click', () => connect(pc.name, kind));
+  return b;
+}
+
+function pcCard(pc) {
+  const card = document.createElement('div');
+  card.className = 'pc';
+  if (pc) {
+    const name = document.createElement('h2');
+    // A PC added by its address has no name until it is found on the network.
+    name.textContent = /^[\d.]+$|^\[/.test(pc.name) ? 'Gaming PC' : pc.name;
+    card.append(name);
   }
-  return li;
+  const ways = document.createElement('div');
+  ways.className = 'ways';
+  ways.append(...WAYS.map((way) => wayButton(pc, way)));
+  card.append(ways);
+  return card;
 }
 
-function renderFound(hosts) {
-  $('found').replaceChildren(...hosts.map((h) => hostRow(h)));
-  $('searching').hidden = hosts.length > 0;
+function render(pcs) {
+  const focused = document.activeElement?.dataset?.key;
+  $('pcs').replaceChildren(...(pcs.length ? pcs : [null]).map(pcCard));
+  if (focused) [...document.querySelectorAll('.way')].find((b) => b.dataset.key === focused)?.focus();
+  if (!pcs.length) $('hint').textContent = SEARCHING;
+  else if ($('hint').textContent === SEARCHING) $('hint').textContent = '';
 }
 
-function renderRecent(recent) {
-  $('recent').replaceChildren(...recent.map((h) => hostRow(h, { forget: true })));
-  $('recentSection').hidden = recent.length === 0;
-}
-
-async function connect(url, name) {
-  const ok = await api.connect(url, name);
-  if (!ok) showError('Enter an address that starts with http:// or https://');
+async function connect(name, kind) {
+  if (busy) return;
+  busy = true;
+  showError('');
+  $('hint').textContent = 'Connecting…';
+  const ok = await api.connect(name, kind);
+  busy = false;
+  $('hint').textContent = ok ? '' : OFF_HINT[kind];
 }
 
 function showError(text) {
@@ -52,17 +76,16 @@ async function init() {
   if (!state) return;
   $('version').textContent = 'Version ' + state.version;
   if (state.platform === 'darwin') $('hk').textContent = '⌘⇧H';
-  renderFound(state.hosts || []);
-  renderRecent(state.recent || []);
-  api.onHosts(renderFound);
+  render(state.pcs || []);
+  api.onPcs(render);
   const err = new URLSearchParams(location.search).get('error');
   if (err) showError(err);
-  $('manual').addEventListener('submit', (e) => {
+  $('manual').addEventListener('submit', async (e) => {
     e.preventDefault();
-    connect($('address').value);
+    if (!(await api.connectAddress($('address').value))) showError('That is not a PC address. Copy it from Games & settings → Connect on the PC.');
   });
   $('update').addEventListener('click', () => api.checkUpdate());
-  (document.querySelector('.host') || $('address')).focus();
+  document.querySelector('.way:not(:disabled)')?.focus();
 }
 
 // Live controller test: shows what this app can read, before connecting.

@@ -2,14 +2,21 @@
 <resources>
     <string name="app_name">Tailremote Game Stream</string>
     <string name="setup_title">Connect to your gaming PC</string>
-    <string name="setup_hint">Enter the address shown in Tailremote Game Stream on the PC, for example 192.168.1.20 (home network) or my-pc.tail1234.ts.net (Tailscale).</string>
+    <string name="setup_hint">Type the address shown on the PC in Games &amp; settings → Connect. You only do this once.</string>
+    <string name="setup_choose">A green light means the PC can be reached that way.</string>
+    <string name="setup_connecting">Connecting…</string>
+    <string name="setup_pc">Gaming PC</string>
+    <string name="setup_other">PC not listed?</string>
+    <string name="way_lan">Local Network</string>
+    <string name="way_tailscale">Tailscale</string>
+    <string name="way_on">Available</string>
+    <string name="way_off">Not available</string>
+    <string name="way_checking">Checking…</string>
+    <string name="off_lan">The PC doesn\'t answer on this network. Check that it is on and that LAN mode is on (on the PC: Games &amp; settings → Connect).</string>
+    <string name="off_tailscale">Tailscale isn\'t connected. Open Tailscale on this device and on the PC, signed in to the same account.</string>
     <string name="setup_connect">Connect</string>
-    <string name="setup_rescan">Search again</string>
-    <string name="setup_found">PCs on this network</string>
-    <string name="setup_searching">Looking for gaming PCs… (on the PC, open Games &amp; settings → Connect and check LAN mode is on)</string>
-    <string name="setup_recent">Recent</string>
-    <string name="setup_manual">Or enter an address</string>
-    <string name="setup_invalid">Enter an address that starts with http:// or https://</string>
+    <string name="setup_searching">Looking for your PC… Check that it is on and that Tailremote Game Stream is running there.</string>
+    <string name="setup_invalid">That is not a PC address. Copy it from Games &amp; settings → Connect on the PC.</string>
     <string name="exit_hint">Press Back again to change PC</string>
     <string name="update_title">Update available</string>
     <string name="update_message">Tailremote Game Stream %1$s is ready. Install it now?</string>
@@ -19,12 +26,12 @@
     <string name="update_downloading">Downloading update…</string>
     <string name="update_failed">The update could not be installed. Try again later.</string>
     <string name="error_title">Couldn\'t open the PC</string>
-    <string name="error_unreachable">This TV couldn\'t reach the PC (%1$s). Check that the PC is on. For a Tailscale address (…ts.net), this TV must be signed in to Tailscale with the same account as the PC. At home without Tailscale, open Games &amp; settings on the PC → Connect, turn on LAN mode, and choose the PC again.</string>
-    <string name="error_not_allowed">The PC refused this TV on its Tailscale address. Sign the TV in to Tailscale with the same account as the PC, or at home use LAN mode instead: on the PC open Games &amp; settings → Connect and turn on LAN mode.</string>
+    <string name="error_unreachable">The PC didn\'t answer (%1$s). Check that it is on. Over Tailscale, this TV must be signed in to the same Tailscale account as the PC. At home, use Local Network, with LAN mode on (on the PC: Games &amp; settings → Connect).</string>
+    <string name="error_not_allowed">The PC refused this TV over Tailscale. Sign the TV in to Tailscale with the same account as the PC, or use Local Network at home.</string>
     <string name="error_lan_off">LAN mode is off on the PC. On the PC, open Games &amp; settings → Connect and turn on LAN mode, then try again.</string>
     <string name="error_host">The PC answered with an error: %1$s</string>
     <string name="error_timeout">The PC didn\'t answer in time. Check that it is on and on the same network, then try again.</string>
-    <string name="error_certificate">The PC\'s secure address has a certificate problem. Check the address, or use the LAN link from Games &amp; settings → Connect.</string>
+    <string name="error_certificate">The PC\'s Tailscale connection has a certificate problem. Use Local Network at home.</string>
     <string name="error_retry">Try again</string>
     <string name="error_change">Change PC</string>
 </resources>

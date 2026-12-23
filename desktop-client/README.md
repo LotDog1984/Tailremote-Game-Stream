@@ -38,15 +38,17 @@ Some distributions need `libfuse2` for AppImages. The `.deb` installs with
 
 ## Use
 
-- **Pick your PC.** The app lists PCs found on your network (turn on Direct
-  Network or Tailscale in Tailremote Game Stream on the PC) and the ones you
-  used before. You can also type an address: `https://<pc>.<tailnet>.ts.net:7453`
-  (Tailscale) or the `http://<pc-ip>:7454/t/<code>` link from the PC (LAN).
+- **Connect.** Each PC has two buttons, **Local Network** and **Tailscale**. A
+  green light means the PC can be reached that way right now. The app finds PCs
+  on your network by itself (turn on LAN mode or Tailscale in Tailremote Game
+  Stream on the PC) and remembers them, so Tailscale also works away from home.
+  For a PC it has never seen at home, open **PC not listed?** and type the
+  address from **Games & settings → Connect** on the PC once.
 - **Play.** The toolbar has the app list and the stream settings: codec,
   HDR, frame rate, bitrate and resolution. Full screen with the toolbar button
   or the View menu; in full screen the keyboard goes to the PC, and in games
   the game mouse locks the pointer.
-- **Change PC:** Connection → Change PC (⌘⇧H on a Mac, Ctrl+Shift+H on Linux).
+- **Change PC:** the **Back to connections** button on the app list, or Connection → Change PC (⌘⇧H on a Mac, Ctrl+Shift+H on Linux).
 
 The streaming page comes from the PC itself, so the app always matches the
 host's features.

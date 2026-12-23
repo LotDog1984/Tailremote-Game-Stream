@@ -2,7 +2,7 @@
 // Tailremote Game Stream desktop client (macOS and Linux).
 //
 // A small Chromium shell around the host's own viewer: it finds PCs on the
-// network, remembers recent ones, opens the viewer full window, and lets the
+// network, remembers them, opens the viewer full window, and lets the
 // viewer use pointer lock, keyboard lock, fullscreen and controllers. All
 // streaming features (app list, codec, HDR, frame rate, bitrate, resolution)
 // come from the viewer the PC serves, so they always match the host version.
@@ -11,6 +11,7 @@ const os = require('os');
 const path = require('path');
 const { createStore, normalizeHostUrl } = require('./store');
 const { startDiscovery } = require('./discovery');
+const { pcFromAddress, probe } = require('./pcs');
 const updater = require('./updater');
 const { startNativePads } = require('./native-pads');
 
@@ -22,6 +23,7 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
+const PROBE_EVERY_MS = 4000;
 const HOME = path.join(__dirname, 'home', 'index.html');
 const ALLOWED_PERMISSIONS = new Set([
   'pointerLock',
@@ -35,8 +37,9 @@ let win = null;
 let store = null;
 let hostOrigin = null; // origin of the PC being viewed; only it gets permissions
 let hostName = '';
-let discovered = [];
 let stopDiscovery = null;
+const reachable = new Map(); // address -> whether it answered last time
+let probeTimer = null;
 let updateBusy = false;
 let nativePads = null;
 
@@ -62,25 +65,77 @@ function goHome(error) {
   hostName = '';
   if (win?.isFullScreen()) win.setFullScreen(false);
   win?.loadFile(HOME, error ? { query: { error } } : undefined);
-  if (!stopDiscovery) stopDiscovery = startDiscovery(onDiscovered);
+  if (!stopDiscovery) stopDiscovery = startDiscovery(onFound);
+  checkAll();
 }
 
-function onDiscovered(list) {
-  discovered = list;
-  if (win && isHomeUrl(win.webContents.getURL())) win.webContents.send('hosts', discovered);
+function onHome() {
+  return Boolean(win) && !win.isDestroyed() && !hostOrigin;
 }
 
-function connectTo(rawUrl, name) {
-  const url = normalizeHostUrl(rawUrl);
-  if (!url) return false;
+// What the connection screen shows: names and lights, no addresses.
+// A light is null until the first check is done.
+function pcList() {
+  const light = (url) => (url ? reachable.get(url) ?? null : false);
+  return store.pcs().map((pc) => ({ name: pc.name, lan: light(pc.lan), tailscale: light(pc.tailscale) }));
+}
+
+function sendPcs() {
+  if (onHome()) win.webContents.send('pcs', pcList());
+}
+
+async function check(url) {
+  const ok = await probe(net.fetch.bind(net), url);
+  if (reachable.get(url) !== ok) {
+    reachable.set(url, ok);
+    sendPcs();
+  }
+  return ok;
+}
+
+// Keeps the lights right while the connection screen is open.
+async function checkAll() {
+  clearTimeout(probeTimer);
+  if (!onHome()) return;
+  const urls = store.pcs().flatMap((pc) => [pc.lan, pc.tailscale]).filter(Boolean);
+  await Promise.all(urls.map(check));
+  clearTimeout(probeTimer);
+  probeTimer = setTimeout(checkAll, PROBE_EVERY_MS);
+}
+
+function onFound(pc) {
+  store.addPc(pc);
+  sendPcs();
+  checkAll();
+}
+
+function openPc(url, name) {
   hostOrigin = originOf(url);
-  hostName = name || new URL(url).hostname;
-  store.addRecent(url, hostName);
+  hostName = name;
+  clearTimeout(probeTimer);
   if (stopDiscovery) {
     stopDiscovery();
     stopDiscovery = null;
   }
   win.loadURL(url);
+}
+
+// Opens a PC over 'lan' or 'tailscale'. False when it doesn't answer there.
+async function connectTo(name, kind) {
+  if (kind !== 'lan' && kind !== 'tailscale') return false;
+  const pc = store.pcs().find((p) => p.name === name);
+  const url = pc?.[kind];
+  if (!url || !(await check(url)) || !onHome()) return false;
+  store.addPc(pc, { first: true });
+  openPc(url, pc.name);
+  return true;
+}
+
+function connectAddress(address) {
+  const url = normalizeHostUrl(address);
+  if (!url) return false;
+  store.addPc(pcFromAddress(url), { first: true });
+  openPc(url, store.pcs()[0].name);
   return true;
 }
 
@@ -117,7 +172,7 @@ function createWindow() {
   });
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || isHomeUrl(url)) return; // -3: aborted by a newer load
-    goHome(`Could not reach ${hostName || url}: ${desc}`);
+    goHome(`Could not reach ${hostName}: ${desc}`);
   });
   wc.on('render-process-gone', () => goHome('The viewer stopped unexpectedly. Connect again.'));
   wc.on('page-title-updated', (event, title) => {
@@ -145,16 +200,11 @@ function installIpc() {
     return {
       version: app.getVersion(),
       platform: process.platform,
-      recent: store.recent(),
-      hosts: discovered,
+      pcs: pcList(),
     };
   });
-  ipcMain.handle('home:connect', (event, url, name) => fromHome(event) && connectTo(url, name));
-  ipcMain.handle('home:forget', (event, url) => {
-    if (!fromHome(event)) return null;
-    store.removeRecent(url);
-    return store.recent();
-  });
+  ipcMain.handle('home:connect', (event, name, kind) => fromHome(event) && connectTo(name, kind));
+  ipcMain.handle('home:connectAddress', (event, address) => fromHome(event) && connectAddress(address));
   ipcMain.handle('home:checkUpdate', (event) => fromHome(event) && checkForUpdates(true));
   // The viewer page may ask to go back to the PC list (no other access).
   ipcMain.on('viewer:changeHost', (event) => {

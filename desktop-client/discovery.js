@@ -2,6 +2,7 @@
 // Finds Tailremote hosts on the local network (mDNS _tailremote-gs._tcp), the
 // same way the Google TV app does.
 const { Bonjour } = require('bonjour-service');
+const { pcFromAddress } = require('./pcs');
 
 function urlFor(service) {
   const txt = service.txt || {};
@@ -31,31 +32,31 @@ function nameFor(service) {
   return String(txt.name || '').trim() || service.name || 'PC';
 }
 
-function startDiscovery(onChange) {
+// { name, lan, tailscale }, or null for a service without a usable address.
+function pcFor(service) {
+  const url = urlFor(service);
+  const pc = url ? pcFromAddress(url, nameFor(service)) : { name: nameFor(service), lan: null, tailscale: null };
+  pc.lan = lanUrlFor(service) || pc.lan;
+  return pc.lan || pc.tailscale ? pc : null;
+}
+
+// Calls onFound for every PC found, and again when its addresses change.
+function startDiscovery(onFound) {
   let bonjour;
   try {
     bonjour = new Bonjour();
   } catch {
     return () => {};
   }
-  const hosts = new Map();
-  const emit = () => onChange([...hosts.values()]);
   const browser = bonjour.find({ type: 'tailremote-gs' });
-  browser.on('up', (service) => {
-    const key = service.fqdn || service.name;
-    const url = urlFor(service);
-    const lan = lanUrlFor(service);
-    if (!url && !lan) return;
-    if (url) hosts.set(key, { name: nameFor(service), url });
-    if (lan) hosts.set(key + '#lan', { name: `${nameFor(service)} (home network)`, url: lan });
-    emit();
-  });
-  browser.on('down', (service) => {
-    const key = service.fqdn || service.name;
-    const a = hosts.delete(key);
-    const b = hosts.delete(key + '#lan');
-    if (a || b) emit();
-  });
+  const found = (service) => {
+    const pc = pcFor(service);
+    if (pc) onFound(pc);
+  };
+  browser.on('up', found);
+  // The PC's address changed, or LAN mode or Tailscale was turned on.
+  browser.on('txt-update', found);
+  browser.on('srv-update', found);
   // Ask again now and then: hosts that start later answer the next query.
   const timer = setInterval(() => browser.update(), 10000);
   return () => {
@@ -67,4 +68,4 @@ function startDiscovery(onChange) {
   };
 }
 
-module.exports = { startDiscovery, urlFor, lanUrlFor, nameFor };
+module.exports = { startDiscovery, urlFor, lanUrlFor, pcFor };
