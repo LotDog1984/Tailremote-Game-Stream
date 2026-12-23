@@ -7,6 +7,7 @@
 // On Windows the virtual pads come from the ViGEmBus driver, which must be
 // installed on the host; without it the viewer is told once (opcode 0x18).
 #include <windows.h>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -58,6 +59,18 @@ std::unique_ptr<GamepadBackend> makeViGEmBackend(GamepadBackend::RumbleFn rumble
 
 class VirtualGamepads {
 public:
+    // What arrived for one controller, for the viewer's diagnostics.
+    struct Traffic {
+        bool plugged = false;
+        uint64_t received = 0;    // packets
+        uint64_t changes = 0;     // packets with new input
+        uint64_t missing = 0;     // sent but not (or not yet) arrived, by sequence number
+        uint64_t longestGapMs = 0; // longest pause within continuous movement since the last reading
+        GamepadReport report{};
+    };
+    // Also starts a new longest-gap measurement.
+    std::array<Traffic, kMaxGamepads> traffic();
+
     // Sends a host->viewer binary message (rumble or status).
     using NotifyFn = void (*)(void* ctx, const uint8_t* data, size_t len);
 
@@ -99,6 +112,7 @@ private:
         bool submitted = false;
         GamepadReport report{};
         bool failReported = false;
+        uint64_t received = 0, changes = 0, missing = 0, longestGapMs = 0, changedAtMs = 0;
     };
 
     NotifyFn notify_;

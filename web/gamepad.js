@@ -120,6 +120,8 @@ export function readNativeGamepads(bridge = nativeBridge()) {
     connected: true,
     mapping: 'standard',
     native: true,
+    source: typeof p.source === 'string' ? p.source : 'app',
+    vibration: typeof p.rumble === 'boolean' ? p.rumble : null,
     buttons: (p.buttons || []).map((v) => ({ pressed: v > 0.5, value: v })),
     axes: p.axes || [],
   }));
@@ -159,14 +161,25 @@ export function createGamepadBridge({
     return -1;
   };
 
-  // How steadily controller input leaves this device, for the diagnostics.
-  let changes = [];
+  // How steadily each controller's input leaves this device, for the diagnostics.
+  function measure(entry, state) {
+    if (sameState(state, entry.last)) return;
+    const at = now();
+    entry.changes.push(at);
+    while (entry.changes[0] < at - 2000) entry.changes.shift();
+  }
+
+  function rate(changes) {
+    const recent = changes.filter((at) => at >= now() - 2000);
+    if (recent.length < 10) return null;
+    let longestGapMs = 0;
+    for (let i = 1; i < recent.length; i++) longestGapMs = Math.max(longestGapMs, recent[i] - recent[i - 1]);
+    const span = recent[recent.length - 1] - recent[0];
+    return { perSecond: span > 0 ? Math.round(((recent.length - 1) * 1000) / span) : 0, longestGapMs: Math.round(longestGapMs) };
+  }
+
   function emit(entry, state, connected) {
-    if (connected && !sameState(state, entry.last)) {
-      const at = now();
-      changes.push(at);
-      while (changes[0] < at - 2000) changes.shift();
-    }
+    if (connected) measure(entry, state);
     entry.seq = (entry.seq + 1) & 0xffff;
     entry.last = state;
     entry.sentAt = now();
@@ -196,7 +209,7 @@ export function createGamepadBridge({
       if (!entry) {
         const slot = direct ? pad.index : freeSlot();
         if (slot < 0) continue;
-        entry = { slot, seq: 0, last: null, sentAt: -Infinity, pad };
+        entry = { slot, seq: 0, last: null, sentAt: -Infinity, pad, changes: [] };
         slots.set(pad.index, entry);
       }
       entry.pad = pad;
@@ -243,14 +256,16 @@ export function createGamepadBridge({
   return {
     poll,
     rumble,
-    // Updates per second and the longest pause between them over the last two seconds of movement.
-    stats() {
-      const recent = changes.filter((at) => at >= now() - 2000);
-      if (recent.length < 10) return null;
-      let gap = 0;
-      for (let i = 1; i < recent.length; i++) gap = Math.max(gap, recent[i] - recent[i - 1]);
-      const span = recent[recent.length - 1] - recent[0];
-      return { perSecond: span > 0 ? Math.round(((recent.length - 1) * 1000) / span) : 0, longestGapMs: Math.round(gap) };
+    // Each controller's current input. `sends` is left out when the app, not this page, sends it.
+    snapshot() {
+      return [...slots.values()].map(({ slot, last, changes, pad }) => ({
+        slot,
+        name: String(pad.id || 'Controller'),
+        source: pad.source || (pad.native ? 'app' : 'browser'),
+        vibration: pad.native ? pad.vibration : Boolean(pad.vibrationActuator),
+        state: last,
+        sends: direct ? null : rate(changes),
+      })).sort((x, y) => x.slot - y.slot);
     },
     get activeCount() {
       return slots.size;

@@ -103,6 +103,39 @@ export function totalDelayMs(device, clock) {
   return delay;
 }
 
+const BUTTON_NAMES = [
+  [0x1000, 'A'], [0x2000, 'B'], [0x4000, 'X'], [0x8000, 'Y'], [0x0100, 'LB'], [0x0200, 'RB'],
+  [0x0020, 'View'], [0x0010, 'Menu'], [0x0040, 'LS'], [0x0080, 'RS'], [0x0400, 'Guide'],
+  [0x0001, 'Up'], [0x0002, 'Down'], [0x0004, 'Left'], [0x0008, 'Right'],
+];
+const SOURCES = { usb: 'read over USB', android: 'read by Android', app: 'read by the app', browser: 'read by the browser' };
+const percent = (value) => Math.round((value / 32767) * 100);
+const stickText = (label, x, y) => `${label} ${percent(x)} , ${percent(y)}`;
+
+// What each connected controller is doing, here and as the PC receives it. Sticks and
+// triggers are in percent of their travel, up and right positive.
+export function controllerReport(pads, pcPads) {
+  return pads.map((pad) => {
+    const lines = [`${pad.slot + 1}. ${pad.name} (${SOURCES[pad.source] || pad.source}${
+      pad.vibration === true ? ', vibrates' : pad.vibration === false ? ', no vibration' : ''})`];
+    const s = pad.state;
+    if (s) {
+      lines.push(`${stickText('Left', s.lx, s.ly)} · ${stickText('Right', s.rx, s.ry)} · LT ${Math.round(s.lt / 2.55)} RT ${Math.round(s.rt / 2.55)}`);
+      const pressed = BUTTON_NAMES.filter(([bit]) => s.buttons & bit).map(([, name]) => name);
+      lines.push(`Buttons: ${pressed.join(' ') || 'none'}`);
+    }
+    if (pad.sends) lines.push(`Sends ${pad.sends.perSecond} changes/s · longest gap ${pad.sends.longestGapMs} ms`);
+    const pc = pcPads.get(pad.slot);
+    if (pc && pc.perSecond !== null && pc.perSecond !== undefined) {
+      lines.push(`PC gets ${pc.changesPerSecond} changes/s · longest gap ${pc.longestGapMs} ms · lost ${pc.missing}`);
+      lines.push(`PC sees ${stickText('Left', pc.lx, pc.ly)} · ${stickText('Right', pc.rx, pc.ry)}`);
+    } else {
+      lines.push('PC: nothing received yet');
+    }
+    return lines.join('\n');
+  }).join('\n\n');
+}
+
 function selectField(parent, label, choices, selected, onChange) {
   const row = el('label', null, 'field');
   const select = el('select');
@@ -247,8 +280,26 @@ export function renderStreamPanel({
   const receiver = reading(window.__tailremoteNativeVideo ? 'TV Decoder' : 'Browser Decoder');
   const device = window.__tailremoteNativeVideo ? reading('TV Delay') : null;
   const usb = device ? reading('TV Controller') : null;
-  const sticks = !device && getCurrent()?.gamepads ? reading('Controller input') : null;
-  if (sticks) sticks.textContent = 'Move a stick in circles to measure';
+  const controllers = el('dd', null, 'controller-data');
+  readings.append(el('dt', 'Controllers'), controllers);
+  let pcPads = new Map();
+  let controllerTimer = null;
+  const renderControllers = () => {
+    const pads = getCurrent()?.gamepads?.snapshot?.() || [];
+    controllers.textContent = controllerReport(pads, pcPads) || 'No controller. Press a button on it.';
+  };
+  // Keeps each controller's totals from the PC and turns them into rates.
+  const takePcPads = (list) => {
+    const at = Date.now();
+    const next = new Map();
+    for (const pad of Array.isArray(list) ? list : []) {
+      const before = pcPads.get(pad.index);
+      const seconds = before ? (at - before.at) / 1000 : 0;
+      const per = (key) => (seconds > 0 && pad[key] >= before[key] ? Math.round((pad[key] - before[key]) / seconds) : null);
+      next.set(pad.index, { ...pad, at, perSecond: per('received'), changesPerSecond: per('changes') });
+    }
+    pcPads = next;
+  };
   const network = reading('Connection');
   const relayFixRow = el('dd', null, 'relay-fix-row');
   relayFixRow.hidden = true;
@@ -372,6 +423,7 @@ export function renderStreamPanel({
           previousSender,
         ) || 'Waiting for encoder…';
       lastNetworkPath = record.networkPath || '';
+      takePcPads(record.gamepads);
       renderNetwork();
       previousSender = record;
     } catch (error) {
@@ -433,11 +485,10 @@ export function renderStreamPanel({
     previousSession = session;
     previousReceiver = previousSender = pcClock = null;
     lastNetworkPath = lastRttText = lastMbpsText = '';
+    pcPads = new Map();
   };
   const onStatsTick = (session, report, error) => {
     if (!session?.id || !isVisible(session)) return;
-    const moved = sticks && session.gamepads?.stats?.();
-    if (moved) sticks.textContent = `${moved.perSecond} updates/s · longest gap ${moved.longestGapMs} ms`;
     resetSessionStats(session);
     if (error) receiver.textContent = error?.message || String(error);
     else if (report) applyReceiverReport(session, report);
@@ -446,7 +497,11 @@ export function renderStreamPanel({
   details.ontoggle = () => {
     stopStats?.();
     stopStats = null;
+    clearInterval(controllerTimer);
+    controllerTimer = null;
     if (!details.open) return;
+    renderControllers();
+    controllerTimer = setInterval(renderControllers, 200);
     const session = getCurrent();
     session?.pc?.retryUsb?.();
     if (session?.id && isVisible(session)) {
@@ -473,6 +528,8 @@ export function renderStreamPanel({
     dispose() {
       stopStats?.();
       stopStats = null;
+      clearInterval(controllerTimer);
+      controllerTimer = null;
       clearTimeout(relayCopyTimer);
       relayCopyTimer = null;
     },

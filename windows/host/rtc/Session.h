@@ -71,6 +71,7 @@ public:
                 bool hdr = false, bool gameMode = false);
     std::shared_ptr<StreamStats> stats = std::make_shared<StreamStats>();
     SessionDiag diagnostics() const;
+    auto gamepadTraffic() { return gamepads_.traffic(); }
     bool expired() const;
     void displayChanged();
     void sendMessage(const std::string& text);

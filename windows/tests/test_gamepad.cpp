@@ -196,9 +196,24 @@ void testPlugFailureBacksOff() {
     CHECK(sent.frames[1] == (std::vector<uint8_t>{kGamepadStatusOpcode, 1, 1, 0, 0}));
 }
 
+void testTraffic() {
+    auto owned = std::make_unique<FakeBackend>();
+    Sent sent;
+    VirtualGamepads pads(std::move(owned), &Sent::cb, &sent);
+    for (uint16_t seq : {1, 2, 5, 4}) {
+        auto p = packet(0, true, seq);
+        pads.receive(p.data(), p.size());
+    }
+    const auto traffic = pads.traffic();
+    CHECK(traffic[0].plugged && !traffic[1].plugged);
+    CHECK(traffic[0].received == 3);  // the late one is ignored
+    CHECK(traffic[0].missing == 2);
+}
+
 } // namespace
 
 int main() {
+    testTraffic();
     testParse();
     testPlugSubmitOrderAndUnplug();
     testMissingDriver();

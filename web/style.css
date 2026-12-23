@@ -1735,6 +1735,10 @@ dialog select:hover {
   color: var(--faint);
   margin: 2px 0;
 }
+.readings dd.controller-data {
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+}
 .readings dd.relay-fix-row {
   margin-top: 6px;
 }

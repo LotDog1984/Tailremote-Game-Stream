@@ -174,3 +174,19 @@ test('onFound reports each pad once, and non-standard pads as unsupported', () =
   assert.deepEqual(found, [['Xbox Wireless Controller (STANDARD GAMEPAD)', true], ['Odd Pad', false]]);
   assert.equal(sent.length, 1);
 });
+
+test('the controller report lists each pad with what the PC received', async () => {
+  const { controllerReport } = await import('../web/panel-stream.js');
+  const pads = [{
+    slot: 0, name: 'Pro Controller', source: 'app', vibration: true,
+    state: { buttons: 0x1000 | 0x0001, lt: 255, rt: 0, lx: 32767, ly: -32768, rx: 0, ry: 0 },
+    sends: { perSecond: 120, longestGapMs: 12 },
+  }, { slot: 1, name: 'Pad two', source: 'android', vibration: null, state: null, sends: null }];
+  const text = controllerReport(pads, new Map([[0, { changesPerSecond: 90, longestGapMs: 40, missing: 3, perSecond: 100, lx: 16384, ly: 0, rx: 0, ry: 0 }]]));
+  assert.match(text, /^1\. Pro Controller \(read by the app, vibrates\)/);
+  assert.match(text, /Left 100 , -100 · Right 0 , 0 · LT 100 RT 0/);
+  assert.match(text, /Buttons: A Up/);
+  assert.match(text, /Sends 120 changes\/s · longest gap 12 ms/);
+  assert.match(text, /PC gets 90 changes\/s · longest gap 40 ms · lost 3/);
+  assert.match(text, /2\. Pad two \(read by Android\)\nPC: nothing received yet/);
+});

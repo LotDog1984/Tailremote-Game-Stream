@@ -145,7 +145,9 @@ void VirtualGamepads::receive(const uint8_t* data, size_t len) {
         return;
     }
     // Packets arrive on an unordered channel; drop anything older than the last applied.
-    if (pad.hasSeq && static_cast<int16_t>(static_cast<uint16_t>(packet.seq - pad.seq)) <= 0) return;
+    const int ahead = static_cast<int16_t>(static_cast<uint16_t>(packet.seq - pad.seq));
+    if (pad.hasSeq && ahead <= 0) return;
+    const bool wasRunning = pad.hasSeq;
     if (!pad.plugged) {
         const uint64_t now = GetTickCount64();
         if (now < pad.plugRetryAtMs) return;
@@ -167,12 +169,33 @@ void VirtualGamepads::receive(const uint8_t* data, size_t len) {
     }
     pad.hasSeq = true;
     pad.seq = packet.seq;
+    ++pad.received;
+    if (wasRunning && ahead > 1) pad.missing += static_cast<uint64_t>(ahead - 1);
+    if (std::memcmp(&pad.report, &packet.report, sizeof(pad.report)) != 0) {
+        const uint64_t now = steadyMs();
+        ++pad.changes;
+        // Longer pauses are the controller being held still, not a delay.
+        if (pad.changedAtMs && now - pad.changedAtMs < 500)
+            pad.longestGapMs = std::max(pad.longestGapMs, now - pad.changedAtMs);
+        pad.changedAtMs = now;
+    }
     // The viewer repeats an idle controller's state as a heartbeat. Windows counts every
     // report as fresh input, and many games hide the mouse pointer while a controller
     // seems active, so only real changes go through.
     if (pad.submitted && std::memcmp(&pad.report, &packet.report, sizeof(pad.report)) == 0) return;
     pad.submitted = backend_->submit(packet.index, packet.report);
     pad.report = packet.report;
+}
+
+std::array<VirtualGamepads::Traffic, kMaxGamepads> VirtualGamepads::traffic() {
+    std::array<Traffic, kMaxGamepads> out{};
+    std::lock_guard lock(mutex_);
+    for (unsigned i = 0; i < kMaxGamepads; ++i) {
+        Pad& pad = pads_[i];
+        out[i] = {pad.plugged, pad.received, pad.changes, pad.missing, pad.longestGapMs, pad.report};
+        pad.longestGapMs = 0;
+    }
+    return out;
 }
 
 void VirtualGamepads::unplugAllLocked() {

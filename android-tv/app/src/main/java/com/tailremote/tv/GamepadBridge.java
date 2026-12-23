@@ -32,6 +32,8 @@ final class GamepadBridge implements UsbPads.Listener {
         final float[] buttons = new float[BUTTONS];
         final float[] axes = new float[4];
         boolean dpadFromHat;
+        String name = "Controller";
+        boolean rumbles;
 
         Pad(int deviceId, int index) {
             this.deviceId = deviceId;
@@ -125,6 +127,7 @@ final class GamepadBridge implements UsbPads.Listener {
         for (int i = 0; i < MAX_PADS; i++) {
             if (!used[i]) {
                 pad = new Pad(deviceId, i);
+                describe(pad);
                 pads.put(deviceId, pad);
                 return pad;
             }
@@ -283,6 +286,24 @@ final class GamepadBridge implements UsbPads.Listener {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private static boolean canVibrate(InputDevice device) {
+        if (android.os.Build.VERSION.SDK_INT >= 31 && device.getVibratorManager().getVibratorIds().length >= 2) return true;
+        final Vibrator vibrator = device.getVibrator();
+        return vibrator != null && vibrator.hasVibrator();
+    }
+
+    private static void describe(Pad pad) {
+        final InputDevice device = pad.deviceId < 0 ? null : InputDevice.getDevice(pad.deviceId);
+        if (device == null) {
+            pad.name = pad.deviceId < 0 ? "USB controller" : "Controller";
+            pad.rumbles = pad.deviceId < 0;
+            return;
+        }
+        pad.name = device.getName();
+        pad.rumbles = canVibrate(device);
+    }
+
     private void dropRemovedLocked() {
         for (int i = pads.size() - 1; i >= 0; i--) {
             // USB pads (negative ids) say themselves when they are gone.
@@ -303,7 +324,11 @@ final class GamepadBridge implements UsbPads.Listener {
             for (int i = 0; i < pads.size(); i++) {
                 Pad pad = pads.valueAt(i);
                 if (i > 0) out.append(',');
-                out.append("{\"index\":").append(pad.index).append(",\"buttons\":[");
+                out.append("{\"index\":").append(pad.index)
+                        .append(",\"id\":").append(org.json.JSONObject.quote(pad.name))
+                        .append(",\"source\":\"").append(pad.deviceId < 0 ? "usb" : "android")
+                        .append("\",\"rumble\":").append(pad.rumbles)
+                        .append(",\"buttons\":[");
                 for (int b = 0; b < BUTTONS; b++) {
                     if (b > 0) out.append(',');
                     out.append(String.format(Locale.ROOT, "%.3f", pad.buttons[b]));

@@ -385,6 +385,21 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             const uint32_t rtp = static_cast<uint32_t>(static_cast<uint64_t>(nowUs - start) * 90ULL / 1000ULL);
             doc.root().set("mediaClockMs", static_cast<double>(rtp) / 90.0);
         }
+        auto pads = doc.root().addArr("gamepads");
+        const auto traffic = session->gamepadTraffic();
+        for (unsigned i = 0; i < traffic.size(); ++i) {
+            const auto& pad = traffic[i];
+            if (!pad.plugged) continue;
+            pads.pushObj().set("index", static_cast<int>(i))
+                          .set("received", pad.received)
+                          .set("changes", pad.changes)
+                          .set("missing", pad.missing)
+                          .set("longestGapMs", pad.longestGapMs)
+                          .set("lx", static_cast<int>(pad.report.thumbLX))
+                          .set("ly", static_cast<int>(pad.report.thumbLY))
+                          .set("rx", static_cast<int>(pad.report.thumbRX))
+                          .set("ry", static_cast<int>(pad.report.thumbRY));
+        }
         if (!s.errorCode.empty()) doc.root().set("errorCode", s.errorCode);
         if (!networkPath.empty()) doc.root().set("networkPath", networkPath);
         reply(res, doc);
