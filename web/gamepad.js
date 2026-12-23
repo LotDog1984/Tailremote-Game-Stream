@@ -51,6 +51,32 @@ const analog = (b) => {
 };
 const axis = (v) => (Number.isFinite(v) ? Math.max(-32768, Math.min(32767, Math.round(Math.max(-1, Math.min(1, v)) * 32767))) : 0);
 
+// Nintendo pads print A/B and X/Y the other way round. Which controllers the person
+// wants swapped is remembered by name.
+const SWAP_KEY = 'tailremote.swapFaces';
+let swapped = null;
+const swappedNames = () => {
+  if (!swapped) {
+    swapped = new Set();
+    try {
+      for (const name of JSON.parse(localStorage.getItem(SWAP_KEY) || '[]')) swapped.add(String(name));
+    } catch {}
+  }
+  return swapped;
+};
+export const facesSwapped = (name) => swappedNames().has(name);
+export function setFacesSwapped(name, on) {
+  if (on) swappedNames().add(name);
+  else swappedNames().delete(name);
+  try {
+    localStorage.setItem(SWAP_KEY, JSON.stringify([...swappedNames()]));
+  } catch {}
+}
+export function swapFaceButtons(bits) {
+  const pair = (a, b) => (bits & a ? b : 0) | (bits & b ? a : 0);
+  return (bits & ~(XUSB.A | XUSB.B | XUSB.X | XUSB.Y)) | pair(XUSB.A, XUSB.B) | pair(XUSB.X, XUSB.Y);
+}
+
 export function readGamepadState(pad) {
   const buttons = pad?.buttons || [];
   const axes = pad?.axes || [];
@@ -214,6 +240,15 @@ export function createGamepadBridge({
       }
       entry.pad = pad;
       const state = readGamepadState(pad);
+      const swap = facesSwapped(String(pad.id || 'Controller'));
+      // The Android app swaps at its end, since it also sends the input itself.
+      const app = pad.native ? nativeBridge() : null;
+      if (app?.swapFaces) {
+        if (entry.swapTold !== swap) app.swapFaces(pad.index, swap);
+        entry.swapTold = swap;
+      } else if (swap) {
+        state.buttons = swapFaceButtons(state.buttons);
+      }
       if (!sameState(state, entry.last) || now() - entry.sentAt >= GAMEPAD_HEARTBEAT_MS) {
         emit(entry, state, true);
       }

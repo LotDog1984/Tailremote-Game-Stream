@@ -152,6 +152,7 @@ const EN_DICT = {
   "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
   "sas.requiresUnlock": "Enable Remote Unlock in the Tailremote Game Stream app on Windows to send Ctrl+Alt+Del.",
+  "panel.swapFaces": "Nintendo Switch mode (A⇄B, X⇄Y): {name}",
   "panel.advanced": "Advanced & diagnostics",
   "panel.codec": "Codec",
   "panel.hdr": "HDR",

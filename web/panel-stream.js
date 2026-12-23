@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
+import { facesSwapped, setFacesSwapped } from './gamepad.js';
 import { RESOLUTION_CHOICES } from './display-mode.js';
 
 export function formatNetworkPath(path) {
@@ -224,6 +225,10 @@ export function renderStreamPanel({
       closePanel();
     };
     content.append(cadBtn);
+  }
+  for (const pad of getCurrent()?.gamepads?.snapshot?.() || []) {
+    segmentedField(content, t('panel.swapFaces', { name: pad.name }), [['off', t('panel.off')], ['on', t('panel.on')]],
+      facesSwapped(pad.name) ? 'on' : 'off', (v) => setFacesSwapped(pad.name, v === 'on'));
   }
   const details = el('details');
   const summary = el('summary', t('panel.advanced'));

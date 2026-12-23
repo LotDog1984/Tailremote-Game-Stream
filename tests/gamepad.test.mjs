@@ -190,3 +190,22 @@ test('the controller report lists each pad with what the PC received', async () 
   assert.match(text, /PC gets 90 changes\/s · longest gap 40 ms · lost 3/);
   assert.match(text, /2\. Pad two \(read by Android\)\nPC: nothing received yet/);
 });
+
+test('Nintendo Switch mode swaps A with B and X with Y, per controller', async () => {
+  const { setFacesSwapped, swapFaceButtons } = await import('../web/gamepad.js');
+  assert.equal(swapFaceButtons(XUSB.A | XUSB.Y | XUSB.START), XUSB.B | XUSB.X | XUSB.START);
+  const button = (on) => ({ pressed: on, value: on ? 1 : 0 });
+  const pad = (index, id) => ({ index, id, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, i) => button(i === 0)) });
+  const sent = [];
+  const bridge = createGamepadBridge({
+    send: (event) => sent.push(event.bytes) > 0,
+    getGamepads: () => [pad(0, 'Nintendo'), pad(1, 'Other')],
+  });
+  setFacesSwapped('Nintendo', true);
+  bridge.poll();
+  setFacesSwapped('Nintendo', false);
+  bridge.poll();
+  const buttons = sent.map((b) => [b[1], b[5] | (b[6] << 8)]);
+  assert.deepEqual(buttons, [[0, XUSB.B], [1, XUSB.A], [0, XUSB.A]]);
+});

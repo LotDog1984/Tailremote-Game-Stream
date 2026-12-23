@@ -83,7 +83,29 @@ final class GamepadBridge implements UsbPads.Listener {
 
     private void push(Pad pad, long time) {
         final PadLink l = link;
-        if (l != null) l.update(pad.index, pad.buttons, pad.axes, time);
+        if (l != null) l.update(pad.index, faces(pad), pad.axes, time);
+    }
+
+    /** Which slots are in Nintendo Switch mode: A with B, X with Y. */
+    private final boolean[] swapped = new boolean[4];
+
+    /** The buttons as they should reach the PC. */
+    private float[] faces(Pad pad) {
+        if (!swapped[pad.index]) return pad.buttons;
+        final float[] out = pad.buttons.clone();
+        for (int i = 0; i < 4; i++) out[i] = pad.buttons[i ^ 1];
+        return out;
+    }
+
+    @JavascriptInterface
+    public void swapFaces(int index, boolean on) {
+        synchronized (lock) {
+            if (index < 0 || index >= swapped.length || swapped[index] == on) return;
+            swapped[index] = on;
+            for (int i = 0; i < pads.size(); i++) {
+                if (pads.valueAt(i).index == index) push(pads.valueAt(i), android.os.SystemClock.uptimeMillis());
+            }
+        }
     }
 
     /** Forgets controllers that were switched off or unplugged. */
@@ -329,9 +351,10 @@ final class GamepadBridge implements UsbPads.Listener {
                         .append(",\"source\":\"").append(pad.deviceId < 0 ? "usb" : "android")
                         .append("\",\"rumble\":").append(pad.rumbles)
                         .append(",\"buttons\":[");
+                final float[] buttons = faces(pad);
                 for (int b = 0; b < BUTTONS; b++) {
                     if (b > 0) out.append(',');
-                    out.append(String.format(Locale.ROOT, "%.3f", pad.buttons[b]));
+                    out.append(String.format(Locale.ROOT, "%.3f", buttons[b]));
                 }
                 out.append("],\"axes\":[");
                 for (int a = 0; a < 4; a++) {
