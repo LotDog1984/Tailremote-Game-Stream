@@ -7,8 +7,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 // pads); the latest state arrives from the main process.
 const nativePads = ipcRenderer.sendSync('gamepads:native') === true;
 let padsJson = '[]';
-if (nativePads) ipcRenderer.on('gamepads', (_e, json) => { padsJson = typeof json === 'string' ? json : '[]'; });
-const padApi = nativePads ? { gamepads: () => padsJson, rumble: (index, strong, weak) => {
+let padListener = null;
+if (nativePads) ipcRenderer.on('gamepads', (_e, json) => {
+  padsJson = typeof json === 'string' ? json : '[]';
+  padListener?.();
+});
+const padApi = nativePads ? { gamepads: () => padsJson, onGamepads: (fn) => { padListener = typeof fn === 'function' ? fn : null; }, rumble: (index, strong, weak) => {
   // Whether this pad can vibrate comes with its state.
   let pad;
   try { pad = JSON.parse(padsJson).find((p) => p.index === index); } catch { /* not a pad list */ }

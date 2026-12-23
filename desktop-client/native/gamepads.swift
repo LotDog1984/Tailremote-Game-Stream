@@ -4,8 +4,8 @@
 // Pro, GameSir in Switch mode...), so the app reads them with Apple's
 // GameController framework here and passes their state to the viewer.
 //
-// Prints one JSON line about every 4 ms while something changes (and once a
-// second otherwise): an array of pads in the W3C "standard" layout:
+// Prints one JSON line as soon as something changes (and once a second
+// otherwise): an array of pads in the W3C "standard" layout:
 //   [{"index":0,"id":"Pro Controller","rumble":true,"buttons":[17 values],"axes":[lx,ly,rx,ry]}]
 // Reads "rumble <index> <strong 0-1> <weak 0-1>" lines to vibrate a pad.
 // Buttons are matched by position (bottom face button = A), down = +Y.
@@ -170,7 +170,7 @@ func snapshot() -> String {
 
 var last = ""
 var lastSent = Date.distantPast
-let timer = Timer(timeInterval: 0.004, repeats: true) { _ in
+func emit() {
     let now = snapshot()
     if now != last || Date().timeIntervalSince(lastSent) > 1 {
         print(now)
@@ -178,7 +178,25 @@ let timer = Timer(timeInterval: 0.004, repeats: true) { _ in
         lastSent = Date()
     }
 }
+
+// Each movement goes out as macOS reports it. The timer covers connecting,
+// disconnecting and the once-a-second repeat.
+func watch(_ controller: GCController) {
+    controller.extendedGamepad?.valueChangedHandler = { _, _ in emit() }
+}
+NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { note in
+    if let controller = note.object as? GCController { watch(controller) }
+    emit()
+}
+GCController.controllers().forEach(watch)
+let timer = Timer(timeInterval: 0.004, repeats: true) { _ in emit() }
 RunLoop.main.add(timer, forMode: .common)
+
+// Without this macOS puts a windowless app to sleep between events ("App Nap")
+// and delivers controller input late and in clumps.
+let awake = ProcessInfo.processInfo.beginActivity(
+    options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+    reason: "Forwarding game controllers")
 
 // Quit with the app: stdin closes when the parent goes away.
 var pendingInput = ""

@@ -159,7 +159,14 @@ export function createGamepadBridge({
     return -1;
   };
 
+  // How steadily controller input leaves this device, for the diagnostics.
+  let changes = [];
   function emit(entry, state, connected) {
+    if (connected && !sameState(state, entry.last)) {
+      const at = now();
+      changes.push(at);
+      while (changes[0] < at - 2000) changes.shift();
+    }
     entry.seq = (entry.seq + 1) & 0xffff;
     entry.last = state;
     entry.sentAt = now();
@@ -236,6 +243,15 @@ export function createGamepadBridge({
   return {
     poll,
     rumble,
+    // Updates per second and the longest pause between them over the last two seconds of movement.
+    stats() {
+      const recent = changes.filter((at) => at >= now() - 2000);
+      if (recent.length < 10) return null;
+      let gap = 0;
+      for (let i = 1; i < recent.length; i++) gap = Math.max(gap, recent[i] - recent[i - 1]);
+      const span = recent[recent.length - 1] - recent[0];
+      return { perSecond: span > 0 ? Math.round(((recent.length - 1) * 1000) / span) : 0, longestGapMs: Math.round(gap) };
+    },
     get activeCount() {
       return slots.size;
     },
@@ -263,8 +279,12 @@ export function startGamepadBridge(options) {
     bridge.setEnabled(!hidden);
     bridge.poll();
   }, options.direct ? GAMEPAD_WATCH_MS : GAMEPAD_POLL_MS);
+  // The Mac app says when its controllers change, so that goes out without waiting for the timer.
+  const desktop = options.direct || typeof window === 'undefined' ? null : window.tailremoteDesktop;
+  desktop?.onGamepads?.(() => bridge.poll());
   const stop = bridge.stop;
   bridge.stop = () => {
+    desktop?.onGamepads?.(null);
     clearInterval(timer);
     stop();
   };

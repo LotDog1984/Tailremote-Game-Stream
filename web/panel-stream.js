@@ -247,6 +247,8 @@ export function renderStreamPanel({
   const receiver = reading(window.__tailremoteNativeVideo ? 'TV Decoder' : 'Browser Decoder');
   const device = window.__tailremoteNativeVideo ? reading('TV Delay') : null;
   const usb = device ? reading('TV Controller') : null;
+  const sticks = !device && getCurrent()?.gamepads ? reading('Controller input') : null;
+  if (sticks) sticks.textContent = 'Move a stick in circles to measure';
   const network = reading('Connection');
   const relayFixRow = el('dd', null, 'relay-fix-row');
   relayFixRow.hidden = true;
@@ -434,6 +436,8 @@ export function renderStreamPanel({
   };
   const onStatsTick = (session, report, error) => {
     if (!session?.id || !isVisible(session)) return;
+    const moved = sticks && session.gamepads?.stats?.();
+    if (moved) sticks.textContent = `${moved.perSecond} updates/s · longest gap ${moved.longestGapMs} ms`;
     resetSessionStats(session);
     if (error) receiver.textContent = error?.message || String(error);
     else if (report) applyReceiverReport(session, report);
