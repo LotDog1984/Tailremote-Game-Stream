@@ -143,7 +143,7 @@ public final class MainActivity extends Activity {
 
             @Override
             public void onChangeHost() {
-                runOnUiThread(() -> showSetup(prefs().getString(KEY_URL, "")));
+                runOnUiThread(() -> showSetup());
             }
 
             @Override
@@ -152,7 +152,7 @@ public final class MainActivity extends Activity {
             }
         });
         final String url = prefs().getString(KEY_URL, "");
-        if (url.isEmpty()) showSetup(null);
+        if (url.isEmpty()) showSetup();
         else showViewer(url);
     }
 
@@ -170,8 +170,12 @@ public final class MainActivity extends Activity {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
     }
 
+    private static final String KEY_PCS = "knownPcs";
+    /** Versions up to 3.0 kept a list of addresses. */
     private static final String KEY_RECENT = "recentHosts";
-    private static final int MAX_RECENT = 5;
+    private static final long PROBE_EVERY_MS = 4000;
+    /** A name lookup can outlast the connection's own timeout. */
+    private static final long PROBE_GIVE_UP_MS = 6000;
 
     /** A large button with a clear focus highlight, for use with a remote's D-pad. */
     private Button tvButton(String label) {
@@ -216,33 +220,184 @@ public final class MainActivity extends Activity {
         return p;
     }
 
-    private java.util.List<String> recentHosts() {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (String line : prefs().getString(KEY_RECENT, "").split("\n")) {
-            if (!line.trim().isEmpty() && !out.contains(line.trim())) out.add(line.trim());
+    private KnownPcs knownPcs() {
+        final String saved = prefs().getString(KEY_PCS, null);
+        if (saved != null) return KnownPcs.load(saved);
+        final KnownPcs known = new KnownPcs();
+        final String[] recent = prefs().getString(KEY_RECENT, "").split("\n");
+        for (int i = recent.length - 1; i >= 0; i--) {
+            final String url = recent[i].trim();
+            if (KnownPcs.isAddress(url)) known.add(KnownPcs.Pc.fromAddress(url), true);
         }
-        String last = prefs().getString(KEY_URL, "");
-        if (!last.isEmpty() && !out.contains(last)) out.add(0, last);
-        return out;
+        final String last = prefs().getString(KEY_URL, "");
+        if (KnownPcs.isAddress(last)) known.add(KnownPcs.Pc.fromAddress(last), true);
+        return known;
     }
 
-    private void connectTo(String url) {
-        java.util.List<String> recent = recentHosts();
-        recent.remove(url);
-        recent.add(0, url);
-        while (recent.size() > MAX_RECENT) recent.remove(recent.size() - 1);
-        prefs().edit().putString(KEY_URL, url).putString(KEY_RECENT, String.join("\n", recent)).apply();
+    private void remember(KnownPcs.Pc pc, boolean first) {
+        final KnownPcs known = knownPcs();
+        known.add(pc, first);
+        prefs().edit().putString(KEY_PCS, known.save()).remove(KEY_RECENT).apply();
+    }
+
+    private void connectTo(KnownPcs.Pc pc, String url) {
+        remember(pc, true);
+        prefs().edit().putString(KEY_URL, url).apply();
         showViewer(url);
     }
 
-    private void showSetup(String current) {
+    /** One of the two ways to connect, with its light. */
+    private final class WayButton {
+        final Button view = tvButton("");
+        final boolean tailscale;
+        /** Null until the first check is done. */
+        Boolean on;
+
+        WayButton(boolean tailscale) {
+            this.tailscale = tailscale;
+            view.setCompoundDrawablePadding(dp(18));
+            show(false);
+        }
+
+        void show(Boolean available) {
+            on = available;
+            final boolean lit = Boolean.TRUE.equals(available);
+            final android.graphics.drawable.GradientDrawable light = new android.graphics.drawable.GradientDrawable();
+            light.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            light.setSize(dp(18), dp(18));
+            light.setColor(lit ? Color.rgb(46, 229, 107) : Color.rgb(75, 85, 99));
+            view.setCompoundDrawablesRelativeWithIntrinsicBounds(light, null, null, null);
+            final String label = getString(tailscale ? R.string.way_tailscale : R.string.way_lan);
+            final android.text.SpannableString text = new android.text.SpannableString(label + "\n" + getString(
+                    available == null ? R.string.way_checking : lit ? R.string.way_on : R.string.way_off));
+            text.setSpan(new android.text.style.RelativeSizeSpan(0.7f), label.length(), text.length(), 0);
+            text.setSpan(new android.text.style.ForegroundColorSpan(Color.rgb(203, 213, 225)), label.length(), text.length(), 0);
+            view.setText(text);
+        }
+    }
+
+    private final java.util.concurrent.ExecutorService probes = java.util.concurrent.Executors.newCachedThreadPool();
+    private final android.os.Handler probeTimer = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** Whether each address answered last time, and the buttons on screen that show it. */
+    private final java.util.Map<String, Boolean> reachable = new java.util.HashMap<>();
+    private final java.util.Map<String, WayButton> wayButtons = new java.util.HashMap<>();
+    private LinearLayout pcList;
+    private TextView setupHint;
+
+    private void probe(String url, java.util.function.Consumer<Boolean> done) {
+        final boolean[] answered = {false};
+        final java.util.function.Consumer<Boolean> once = ok -> {
+            if (answered[0]) return;
+            answered[0] = true;
+            reachable.put(url, ok);
+            final WayButton button = wayButtons.get(url);
+            if (button != null && !ok.equals(button.on)) {
+                button.show(ok);
+                focusBestWay();
+            }
+            if (done != null) done.accept(ok);
+        };
+        probes.execute(() -> {
+            final boolean ok = KnownPcs.probe(url);
+            runOnUiThread(() -> once.accept(ok));
+        });
+        probeTimer.postDelayed(() -> once.accept(false), PROBE_GIVE_UP_MS);
+    }
+
+    /** Keeps the lights right while the connection screen is open. */
+    private void probeAll() {
+        probeTimer.removeCallbacks(probeAgain);
+        if (pcList == null || !started) return;
+        for (String url : wayButtons.keySet()) probe(url, null);
+        probeTimer.postDelayed(probeAgain, PROBE_EVERY_MS);
+    }
+
+    private final Runnable probeAgain = this::probeAll;
+    private boolean started;
+
+    /** Until the person moves, the first way that works is selected, so OK is enough. */
+    private void focusBestWay() {
+        if (userMovedOnSetup || pcList == null) return;
+        for (KnownPcs.Pc pc : knownPcs().list()) {
+            for (String url : new String[]{pc.lan, pc.tailscale}) {
+                final WayButton button = url == null ? null : wayButtons.get(url);
+                if (button != null && Boolean.TRUE.equals(button.on)) {
+                    button.view.requestFocus();
+                    return;
+                }
+            }
+        }
+    }
+
+    private void showPcs() {
+        final View focus = getCurrentFocus();
+        final Object focused = focus == null ? null : focus.getTag();
+        pcList.removeAllViews();
+        wayButtons.clear();
+        final java.util.List<KnownPcs.Pc> pcs = knownPcs().list();
+        // The two buttons are always there, also before a PC is found.
+        if (pcs.isEmpty()) addPc(null);
+        for (KnownPcs.Pc pc : pcs) addPc(pc);
+        setupHint.setText(pcs.isEmpty() ? R.string.setup_searching : R.string.setup_choose);
+        final View again = focused == null ? null : pcList.findViewWithTag(focused);
+        if (again != null) again.requestFocus();
+        else if (focused != null || focus == null) pcList.requestFocus();
+        focusBestWay();
+    }
+
+    private void addPc(KnownPcs.Pc pc) {
+        if (pc != null) {
+            final TextView name = heading(R.string.setup_pc);
+            if (!KnownPcs.isUnnamed(pc)) name.setText(pc.name);
+            name.setTextColor(Color.WHITE);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            pcList.addView(name);
+        }
+        final LinearLayout ways = new LinearLayout(this);
+        // Side by side on a TV, below each other on a phone.
+        final boolean tv = gamepads.isTv();
+        ways.setOrientation(tv ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        for (boolean tailscale : new boolean[]{false, true}) {
+            final WayButton button = new WayButton(tailscale);
+            final String url = pc == null ? null : tailscale ? pc.tailscale : pc.lan;
+            button.view.setTag((tailscale ? "tailscale " : "lan ") + (pc == null ? "" : pc.name));
+            if (url != null) {
+                wayButtons.put(url, button);
+                button.show(reachable.get(url));
+            }
+            button.view.setOnClickListener(v -> {
+                userMovedOnSetup = true;
+                final int off = pc == null ? R.string.setup_searching : tailscale ? R.string.off_tailscale : R.string.off_lan;
+                if (url == null) {
+                    setupHint.setText(off);
+                    return;
+                }
+                setupHint.setText(R.string.setup_connecting);
+                final LinearLayout screen = pcList;
+                probe(url, ok -> {
+                    if (pcList != screen || isFinishing()) return;
+                    if (ok) connectTo(pc, url);
+                    else setupHint.setText(off);
+                });
+            });
+            final LinearLayout.LayoutParams params = tv
+                    ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1)
+                    : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (tv && !tailscale) params.setMarginEnd(dp(16));
+            params.bottomMargin = dp(10);
+            ways.addView(button.view, params);
+        }
+        pcList.addView(ways, rowParams());
+    }
+
+    private void showSetup() {
         destroyWeb();
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setBackgroundColor(Color.rgb(17, 24, 39));
         scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setGravity(Gravity.CENTER);
         int padX = gamepads.isTv() ? dp(64) : dp(20);
         int padY = gamepads.isTv() ? dp(40) : dp(20);
         root.setPadding(padX, padY, padX, padY);
@@ -254,63 +409,32 @@ public final class MainActivity extends Activity {
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
         root.addView(title);
 
-        // PCs found on this network: pick one with the D-pad and OK, no typing needed.
-        root.addView(heading(R.string.setup_found));
-        final LinearLayout found = new LinearLayout(this);
-        found.setOrientation(LinearLayout.VERTICAL);
-        root.addView(found);
-        final TextView searching = new TextView(this);
-        searching.setText(R.string.setup_searching);
-        searching.setTextColor(Color.rgb(203, 213, 225));
-        searching.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        found.addView(searching);
-        final java.util.Set<String> seen = new java.util.HashSet<>();
         userMovedOnSetup = false;
-        final HostDiscovery.Listener onFound = (name, url) -> {
-            if (!seen.add(url)) return;
-            if (searching.getParent() != null) found.removeView(searching);
-            Button b = tvButton(name + "\n" + url);
-            b.setOnClickListener(v -> connectTo(url));
-            // Home network addresses go first and get the focus: they work without Tailscale.
-            final boolean lan = url.startsWith("http://");
-            if (lan) found.addView(b, 0, rowParams());
-            else found.addView(b, rowParams());
-            if (!userMovedOnSetup && (lan || getCurrentFocus() == null || getCurrentFocus() instanceof EditText)) b.requestFocus();
-        };
-        discovery = new HostDiscovery(this, onFound);
-        discovery.start();
+        reachable.clear();
+        pcList = new LinearLayout(this);
+        pcList.setOrientation(LinearLayout.VERTICAL);
+        pcList.setPadding(0, dp(12), 0, 0);
+        root.addView(pcList);
+        setupHint = new TextView(this);
+        setupHint.setTextColor(Color.rgb(203, 213, 225));
+        setupHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        setupHint.setMinLines(2);
+        root.addView(setupHint, rowParams());
 
-        Button rescan = tvButton(getString(R.string.setup_rescan));
-        rescan.setGravity(Gravity.CENTER);
-        rescan.setOnClickListener(v -> {
-            if (discovery != null) discovery.stop();
-            seen.clear();
-            found.removeAllViews();
-            found.addView(searching);
-            discovery = new HostDiscovery(this, onFound);
-            discovery.start();
-        });
-        root.addView(rescan, rowParams());
-
-        java.util.List<String> recent = recentHosts();
-        Button firstRecent = null;
-        if (!recent.isEmpty()) {
-            root.addView(heading(R.string.setup_recent));
-            for (String url : recent) {
-                Button b = tvButton(url);
-                b.setOnClickListener(v -> connectTo(url));
-                root.addView(b, rowParams());
-                if (firstRecent == null) firstRecent = b;
-            }
-        }
-
-        root.addView(heading(R.string.setup_manual));
+        // For a PC that can't be found by searching, such as the first time away from home.
+        final Button other = tvButton(getString(R.string.setup_other));
+        other.setGravity(Gravity.CENTER);
+        other.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        root.addView(other, rowParams());
+        final LinearLayout manual = new LinearLayout(this);
+        manual.setOrientation(LinearLayout.VERTICAL);
+        manual.setVisibility(View.GONE);
+        root.addView(manual);
         TextView hint = new TextView(this);
         hint.setText(R.string.setup_hint);
         hint.setTextColor(Color.rgb(203, 213, 225));
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        hint.setPadding(0, 0, 0, dp(10));
-        root.addView(hint, rowParams());
+        manual.addView(hint, rowParams());
 
         final EditText input = new EditText(this);
         input.setSingleLine(true);
@@ -318,22 +442,24 @@ public final class MainActivity extends Activity {
         input.setImeOptions(EditorInfo.IME_ACTION_GO);
         input.setTextColor(Color.WHITE);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        input.setHintTextColor(Color.GRAY);
-        input.setHint("192.168.1.20");
-        if (current != null) input.setText(current);
-        root.addView(input, rowParams());
-
+        manual.addView(input, rowParams());
         Button connect = tvButton(getString(R.string.setup_connect));
         connect.setGravity(Gravity.CENTER);
-        root.addView(connect, rowParams());
+        manual.addView(connect, rowParams());
+        other.setOnClickListener(v -> {
+            userMovedOnSetup = true;
+            manual.setVisibility(View.VISIBLE);
+            input.requestFocus();
+            other.setVisibility(View.GONE);
+        });
 
         final Runnable submit = () -> {
             String value = normalizeTyped(input.getText().toString());
-            if (!value.startsWith("http://") && !value.startsWith("https://")) {
+            if (!KnownPcs.isAddress(value)) {
                 Toast.makeText(this, R.string.setup_invalid, Toast.LENGTH_LONG).show();
                 return;
             }
-            connectTo(value);
+            connectTo(KnownPcs.Pc.fromAddress(value), value);
         };
         connect.setOnClickListener(v -> submit.run());
         input.setOnEditorActionListener((v, actionId, event) -> {
@@ -341,8 +467,16 @@ public final class MainActivity extends Activity {
             return true;
         });
         setContentView(scroll);
-        if (firstRecent != null) firstRecent.requestFocus();
-        else input.requestFocus();
+        showPcs();
+        discovery = new HostDiscovery(this, pc -> {
+            final String before = knownPcs().save();
+            remember(pc, false);
+            if (pcList == null || knownPcs().save().equals(before)) return;
+            showPcs();
+            probeAll();
+        });
+        discovery.start();
+        probeAll();
     }
 
     /** Moves around the app's own screens (not the page, which reads the controller itself). */
@@ -676,21 +810,13 @@ public final class MainActivity extends Activity {
         body.setPadding(0, dp(8), 0, dp(4));
         root.addView(body, rowParams());
 
-        TextView where = new TextView(this);
-        where.setText(url);
-        where.setTextColor(Color.rgb(148, 163, 184));
-        where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        where.setGravity(Gravity.CENTER);
-        where.setPadding(0, 0, 0, dp(16));
-        root.addView(where, rowParams());
-
         Button retry = tvButton(getString(R.string.error_retry));
         retry.setGravity(Gravity.CENTER);
         retry.setOnClickListener(v -> showViewer(url));
         root.addView(retry, rowParams());
         Button change = tvButton(getString(R.string.error_change));
         change.setGravity(Gravity.CENTER);
-        change.setOnClickListener(v -> showSetup(url));
+        change.setOnClickListener(v -> showSetup());
         root.addView(change, rowParams());
 
         setContentView(root);
@@ -702,6 +828,9 @@ public final class MainActivity extends Activity {
             discovery.stop();
             discovery = null;
         }
+        pcList = null;
+        wayButtons.clear();
+        probeTimer.removeCallbacks(probeAgain);
         if (rtc != null) {
             rtc.attach(null);
             rtc.closeAll();
@@ -747,7 +876,7 @@ public final class MainActivity extends Activity {
                             if (page != web || "1".equals(result)) return;
                             final long now = SystemClock.uptimeMillis();
                             if (now - lastBackAt < BACK_TWICE_MS) {
-                                showSetup(prefs().getString(KEY_URL, ""));
+                                showSetup();
                             } else {
                                 lastBackAt = now;
                                 Toast.makeText(this, R.string.exit_hint, Toast.LENGTH_SHORT).show();
@@ -786,6 +915,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        started = true;
+        probeAll();
         holdWifi(true);
         if (web != null) usbPads.start();
         // Here rather than at launch: on TVs the app stays open in the background for days.
@@ -796,6 +927,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        started = false;
         holdWifi(false);
         // Hand the controller back to Android for whatever comes to the front.
         if (usbPads != null) usbPads.stop();
@@ -809,6 +941,8 @@ public final class MainActivity extends Activity {
                 (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
         if (inputs != null) inputs.unregisterInputDeviceListener(deviceListener);
         destroyWeb();
+        probeTimer.removeCallbacksAndMessages(null);
+        probes.shutdown();
         super.onDestroy();
     }
 }

@@ -24,10 +24,10 @@ const padApi = nativePads ? { gamepads: () => padsJson, onGamepads: (fn) => { pa
 if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('tailremoteDesktop', {
     state: () => ipcRenderer.invoke('home:state'),
-    connect: (url, name) => ipcRenderer.invoke('home:connect', url, name),
-    forget: (url) => ipcRenderer.invoke('home:forget', url),
+    connect: (name, kind) => ipcRenderer.invoke('home:connect', name, kind),
+    connectAddress: (address) => ipcRenderer.invoke('home:connectAddress', address),
     checkUpdate: () => ipcRenderer.invoke('home:checkUpdate'),
-    onHosts: (fn) => ipcRenderer.on('hosts', (_e, hosts) => fn(hosts)),
+    onPcs: (fn) => ipcRenderer.on('pcs', (_e, pcs) => fn(pcs)),
     ...padApi,
   });
 } else {

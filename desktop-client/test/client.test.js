@@ -7,7 +7,8 @@ const path = require('path');
 const crypto = require('crypto');
 const updater = require('../updater');
 const { normalizeHostUrl, createStore } = require('../store');
-const { urlFor, lanUrlFor } = require('../discovery');
+const { urlFor, lanUrlFor, pcFor } = require('../discovery');
+const { kindOf, mergePc, pcFromAddress, pcsFromRecent, probe } = require('../pcs');
 
 const sha = 'a'.repeat(64);
 const url = updater.DOWNLOAD_PREFIX + 'latest/TailremoteGameStream-mac-arm64.zip';
@@ -58,13 +59,77 @@ test('host addresses are normalized', () => {
   assert.equal(normalizeHostUrl(''), null);
 });
 
-test('recent PCs are remembered newest first, without duplicates', () => {
+const TS = 'https://my-pc.tail1.ts.net:7453/';
+const LAN = 'http://192.168.1.5:7454/';
+
+test('addresses are sorted into home network and Tailscale', () => {
+  assert.equal(kindOf(TS), 'tailscale');
+  assert.equal(kindOf(LAN), 'lan');
+  assert.equal(kindOf('http://100.64.0.1:7454/'), 'tailscale');
+  assert.equal(kindOf('http://100.20.0.1:7454/'), 'lan');
+  assert.equal(kindOf('nonsense'), null);
+});
+
+test('a discovered PC carries both ways in', () => {
+  assert.deepEqual(pcFor({ txt: { name: 'DEN', url: TS, lan: LAN } }), { name: 'DEN', lan: LAN, tailscale: TS });
+  assert.deepEqual(pcFor({ txt: { name: 'DEN', host: '192.168.1.5', port: '7454', scheme: 'http' } }), { name: 'DEN', lan: LAN, tailscale: null });
+  assert.equal(pcFor({ txt: {} }), null);
+});
+
+test('two typed addresses become one PC once it is found', () => {
+  let list = mergePc([], pcFromAddress(LAN + 't/CODE'));
+  list = mergePc(list, pcFromAddress(TS));
+  assert.deepEqual(list.map((p) => p.name), ['my-pc', '192.168.1.5']);
+  list = mergePc(list, { name: 'DEN', lan: LAN, tailscale: TS });
+  assert.deepEqual(list, [{ name: 'DEN', lan: LAN + 't/CODE', tailscale: TS }], 'and the passcode link is kept');
+});
+
+test('a PC keeps its Tailscale address while only LAN is announced', () => {
+  const list = mergePc([{ name: 'DEN', lan: LAN, tailscale: TS }], { name: 'DEN', lan: 'http://192.168.1.9:7454/', tailscale: null });
+  assert.deepEqual(list, [{ name: 'DEN', lan: 'http://192.168.1.9:7454/', tailscale: TS }]);
+});
+
+test('a home address that moved to another PC leaves the first one', () => {
+  const other = { name: 'OFFICE', lan: LAN, tailscale: 'https://office.tail1.ts.net:7453/' };
+  assert.deepEqual(mergePc([{ name: 'DEN', lan: LAN, tailscale: TS }], other), [other, { name: 'DEN', lan: null, tailscale: TS }]);
+});
+
+test('known PCs keep their place unless opened', () => {
+  const a = { name: 'A', lan: 'http://10.0.0.1:7454/', tailscale: null };
+  const b = { name: 'B', lan: 'http://10.0.0.2:7454/', tailscale: null };
+  assert.deepEqual(mergePc([a, b], b).map((p) => p.name), ['A', 'B']);
+  assert.deepEqual(mergePc([a, b], b, { first: true }).map((p) => p.name), ['B', 'A']);
+});
+
+test('the address list of older versions becomes PCs', () => {
+  const recent = [
+    { url: LAN, name: 'DEN (home network)' },
+    { url: TS, name: 'DEN' },
+    { url: 'https://office.tail1.ts.net:7453/', name: 'office.tail1.ts.net' },
+  ];
+  const expected = [
+    { name: 'DEN', lan: LAN, tailscale: TS },
+    { name: 'office', lan: null, tailscale: 'https://office.tail1.ts.net:7453/' },
+  ];
+  assert.deepEqual(pcsFromRecent(recent), expected);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trstore-'));
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ recent, skippedVersion: '3.0.9' }));
   const s = createStore(dir);
-  s.addRecent('https://a/', 'A');
-  s.addRecent('https://b/', 'B');
-  s.addRecent('https://a/', 'A');
-  assert.deepEqual(createStore(dir).recent().map((r) => r.url), ['https://a/', 'https://b/']);
+  s.addPc(expected[1], { first: true });
+  assert.deepEqual(createStore(dir).pcs(), [expected[1], expected[0]]);
+  assert.equal(createStore(dir).get('skippedVersion'), '3.0.9');
+});
+
+test('the light is on only when the PC lets this computer in', async () => {
+  const seen = [];
+  const answer = (status) => async (u) => { seen.push(u); return { status }; };
+  assert.equal(await probe(answer(200), LAN + 't/CODE'), true);
+  assert.deepEqual(seen, [LAN], 'the passcode is not sent');
+  assert.equal(await probe(answer(401), LAN), true, 'asks for the passcode');
+  assert.equal(await probe(answer(403), TS), false, 'refused');
+  assert.equal(await probe(answer(502), TS), false, 'Tailscale answers, the app does not');
+  assert.equal(await probe(async () => { throw new Error('offline'); }, TS), false);
+  assert.equal(await probe(answer(200), null), false);
 });
 
 test('discovered hosts become viewer URLs', () => {

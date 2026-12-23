@@ -13,31 +13,22 @@
     <img src="icon.svg" alt="" width="56" height="56">
     <div>
       <h1>Tailremote Game Stream</h1>
-      <p class="sub">Pick the gaming PC to play on.</p>
+      <p class="sub">Choose how to connect to your gaming PC.</p>
     </div>
   </header>
   <p id="error" class="error" hidden></p>
 
-  <section>
-    <h2>PCs on this network</h2>
-    <ul id="found" class="hosts"></ul>
-    <p id="searching" class="sub">Looking for PCs… On the PC, open <b>Games &amp; settings</b> → Connect and turn on LAN mode (or use Tailscale).</p>
-  </section>
+  <section id="pcs" aria-live="polite"></section>
+  <p id="hint" class="sub" role="status"></p>
 
-  <section id="recentSection" hidden>
-    <h2>Recent</h2>
-    <ul id="recent" class="hosts"></ul>
-  </section>
-
-  <section>
-    <h2>Enter an address</h2>
+  <details id="other">
+    <summary>PC not listed?</summary>
     <form id="manual">
-      <input id="address" type="text" autocomplete="off" spellcheck="false"
-        placeholder="https://my-pc.tail1234.ts.net:7453  or  http://192.168.1.20:7454/t/CODE">
+      <input id="address" type="text" autocomplete="off" spellcheck="false" aria-label="PC address" placeholder="Address from the PC">
       <button type="submit">Connect</button>
     </form>
-    <p class="sub">Use the Tailscale address anywhere, or the LAN link from Games &amp; settings → Connect on the PC at home.</p>
-  </section>
+    <p class="sub">On the PC, open <b>Games &amp; settings</b> → Connect and copy the address from there. You only do this once.</p>
+  </details>
 
   <section>
     <h2>Controllers</h2>

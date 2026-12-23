@@ -60,15 +60,27 @@ export function createPadNavigator({ onKey, getGamepads = defaultGetGamepads, no
   };
 }
 
+// Returns what goes back to the connection screen of the TV, phone, Mac or Linux app,
+// or null in a browser, which has no such screen.
+export function connectionScreen(win = typeof window !== 'undefined' ? window : null) {
+  for (const app of [win?.TailRemoteAndroid, win?.tailremoteDesktop]) {
+    if (typeof app?.changeHost === 'function') return () => app.changeHost();
+  }
+  return null;
+}
+
 const DESKTOP_ICON =
   '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
   '<rect x="6" y="9" width="36" height="24" rx="3"/><path d="M17 40h14M24 33v7"/></svg>';
 
-export function createAppPicker({ root, t, api, getHostName, onStart, showToast }) {
+export function createAppPicker({ root, t, api, getHostName, onStart, onBack = null, showToast }) {
   const title = root.querySelector('#appPickerTitle');
   const grid = root.querySelector('#appGrid');
   const notice = root.querySelector('#appPickerNotice');
   const quitButton = root.querySelector('#appQuitButton');
+  const backButton = root.querySelector('#appBackButton');
+  backButton.hidden = !onBack;
+  backButton.onclick = () => onBack?.();
   let apps = [];
   let running = null;
   let busy = false;
@@ -196,9 +208,13 @@ export function createAppPicker({ root, t, api, getHostName, onStart, showToast 
   function onKey(key) {
     if (root.hidden) return false;
     const list = tiles();
+    if (!list.length && !backButton.hidden && document.activeElement !== backButton) {
+      backButton.focus();
+      return true;
+    }
     if (key === 'Enter') {
       const el = document.activeElement;
-      if (el === quitButton || list.includes(el)) {
+      if (el === quitButton || el === backButton || list.includes(el)) {
         el.click();
         return true;
       }
@@ -210,9 +226,17 @@ export function createAppPicker({ root, t, api, getHostName, onStart, showToast 
       if (key === 'ArrowUp') focusIndex(list.length - 1);
       return true;
     }
+    if (document.activeElement === backButton) {
+      if (key === 'ArrowDown') focusIndex(0);
+      return true;
+    }
     const i = focusedIndex();
     if (i === -1) {
       focusIndex(0);
+      return true;
+    }
+    if (key === 'ArrowUp' && !backButton.hidden && i < columns()) {
+      backButton.focus();
       return true;
     }
     if (key === 'ArrowDown' && !quitButton.hidden && Math.floor(i / columns()) === Math.floor((list.length - 1) / columns())) {
@@ -239,7 +263,8 @@ export function createAppPicker({ root, t, api, getHostName, onStart, showToast 
     } catch (error) {
       setNotice(error.detail || error.message || String(error));
     }
-    if (focusedIndex() === -1) focusIndex(Math.max(0, apps.findIndex((a) => a.id === running?.id)));
+    if (!apps.length) backButton.focus();
+    else if (focusedIndex() === -1) focusIndex(Math.max(0, apps.findIndex((a) => a.id === running?.id)));
   }
 
   function hide() {

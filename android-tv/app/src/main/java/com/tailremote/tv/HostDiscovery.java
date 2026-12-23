@@ -21,7 +21,7 @@ final class HostDiscovery {
 
     interface Listener {
         /** Called on the main thread for every PC found (may repeat for the same PC). */
-        void onHostFound(String name, String url);
+        void onPcFound(KnownPcs.Pc pc);
     }
 
     private final NsdManager nsd;
@@ -91,13 +91,13 @@ final class HostDiscovery {
                 main.post(() -> {
                     resolving = false;
                     if (running) {
-                        // Home network address first: it works without Tailscale on this device.
-                        final String lan = lanUrlFor(info);
-                        final String url = urlFor(info);
-                        if (lan != null) listener.onHostFound(nameFor(info) + " · home network", lan);
-                        if (url != null) {
-                            final boolean tailscale = url.startsWith("https://");
-                            listener.onHostFound(nameFor(info) + (tailscale ? " · Tailscale" : ""), url);
+                        String url = urlFor(info);
+                        if (url != null && !KnownPcs.isAddress(url)) url = null;
+                        final boolean tailscale = url != null && KnownPcs.isTailscale(url);
+                        String lan = lanUrlFor(info);
+                        if (lan == null && !tailscale) lan = url;
+                        if (lan != null || tailscale) {
+                            listener.onPcFound(new KnownPcs.Pc(nameFor(info), lan, tailscale ? url : null));
                         }
                     }
                     resolveNext();
@@ -120,7 +120,7 @@ final class HostDiscovery {
     /** The PC's LAN address, sent next to its Tailscale address when LAN mode is on. */
     static String lanUrlFor(NsdServiceInfo info) {
         final String lan = txt(info, "lan");
-        return lan.startsWith("http://") ? lan : null;
+        return lan.startsWith("http://") && KnownPcs.isAddress(lan) ? lan : null;
     }
 
     @SuppressWarnings("deprecation")

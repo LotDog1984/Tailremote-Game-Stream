@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { createAppPicker } from './apps.js';
+import { connectionScreen, createAppPicker } from './apps.js';
 import { installTvMode, isTvApp } from './tv.js';
 import { installNativeVideo } from './native-video.js';
 import { setAudioOffer } from './codec.js';
@@ -619,6 +619,7 @@ function startViewer() {
     t,
     api,
     getHostName: () => host?.name,
+    onBack: connectionScreen(),
     onStart: (app) => {
       setApp(app.id);
       appsEnabled = true;
