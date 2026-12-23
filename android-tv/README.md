@@ -33,7 +33,8 @@ before 3.0.8, uninstall that one once.
 
 ## Updates
 
-On launch the app checks the repository's latest release. If a newer build is
+On launch, and with **Check for updates** on the connection screen, the app
+checks the repository's latest release. If a newer build is
 out it asks first; on **Install** it downloads the APK over HTTPS, checks its
 SHA-256, and hands it to Android, which asks you to confirm. The first time,
 Android asks you to allow this app to install unknown apps.

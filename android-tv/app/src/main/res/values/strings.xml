@@ -18,6 +18,10 @@
     <string name="setup_searching">Looking for your PC… Check that it is on and that Tailremote Game Stream is running there.</string>
     <string name="setup_invalid">That is not a PC address. Copy it from Games &amp; settings → Connect on the PC.</string>
     <string name="exit_hint">Press Back again to change PC</string>
+    <string name="update_check">Check for updates (version %1$s)</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_none">You have the latest version</string>
+    <string name="update_unreachable">Couldn\'t check for updates. Check the internet connection and try again.</string>
     <string name="update_title">Update available</string>
     <string name="update_message">Tailremote Game Stream %1$s is ready. Install it now?</string>
     <string name="update_install">Install</string>
