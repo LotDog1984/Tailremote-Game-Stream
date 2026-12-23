@@ -48,7 +48,7 @@ Some distributions need `libfuse2` for AppImages. The `.deb` installs with
   HDR, frame rate, bitrate and resolution. Full screen with the toolbar button
   or the View menu; in full screen the keyboard goes to the PC, and in games
   the game mouse locks the pointer.
-- **Change PC:** the **Connections** button on the app list, or Connection → Change PC (⌘⇧H on a Mac, Ctrl+Shift+H on Linux).
+- **Change PC:** the **Back to connections** button on the app list, or Connection → Change PC (⌘⇧H on a Mac, Ctrl+Shift+H on Linux).
 
 The streaming page comes from the PC itself, so the app always matches the
 host's features.

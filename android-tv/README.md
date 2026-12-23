@@ -66,7 +66,7 @@ is needed.
   (codec, frame rate, bitrate, HDR, Game mode), Disconnect, Change PC. On a
   controller, press **Select + Start** (View + Menu) together for the same
   menu. Back again closes the menu.
-- On the app list, choose **Connections** at the top (or press Back twice) to
+- On the app list, choose **Back to connections** at the top (or press Back twice) to
   return to the connection screen.
 - Pair controllers with the TV as usual. Up to four are forwarded, with rumble.
 - Xbox-style controllers on a cable or USB dongle: Android asks whether the app may

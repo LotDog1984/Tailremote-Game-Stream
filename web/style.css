@@ -2179,6 +2179,10 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transfe
 #appBackButton[hidden] {
   display: none;
 }
+#appBackButton .icon {
+  width: 1.1em;
+  height: 1.1em;
+}
 #appBackButton:hover {
   border-color: var(--line-strong);
 }
